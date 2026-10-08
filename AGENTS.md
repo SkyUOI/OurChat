@@ -34,6 +34,8 @@ OurChat is a cross-platform chat application built with Rust (server) and Flutte
 
 ### Essential Development Scripts
 
+- **`just install-hooks`** – Enable the mandatory pre-commit checks (clippy, fmt, typos, etc.) for this clone; run once. `git commit --no-verify` bypasses
+- **`just check` / `just fmt`** – Run all mandatory checks manually / auto-format all code (see `justfile`)
 - **`python script/generate.pb.dart.py`** – Generates Dart gRPC code from `.proto` files for client (run when protobuf definitions change)
 - **`python script/db_migration.py`** – Runs SeaORM database migrations
 - **`python script/regenerate_entity.py`** – Updates Rust entity code after database schema changes

@@ -94,10 +94,32 @@ Options:
 
 ## Daily
 
-### `pre-commit`
+### Pre-commit checks
 
-Run some checks(lint, format) locally before every commit, you can copy it to
-`.git/hooks`(if you are using linux,use `chmod +x .git/hooks/pre-commit` to make it runnable)
+The repository ships a **mandatory** pre-commit hook in `.githooks/` that runs
+clippy, format checks (Rust, protobuf, Python, Dart, web-panel) and `typos`
+before every commit. Enable it once per clone:
+
+```bash
+just install-hooks   # runs: git config core.hooksPath .githooks
+```
+
+After that, every `git commit` runs `just check` and is **blocked** when a
+check fails (the hook prints how to fix it). Useful commands:
+
+| Command | Description |
+|---|---|
+| `just check` | Run all mandatory checks manually (fast ones first, clippy last) |
+| `just fmt` | Auto-format everything (Rust, protobuf, Python, Dart, web-panel) |
+| `git commit --no-verify` | Bypass the hook when you really need to |
+
+Notes:
+
+- Checks whose tool is not installed (e.g. `typos`) are skipped with a
+  warning; a check that actually runs and fails always aborts the commit.
+- The first clippy run compiles the whole workspace and can take minutes;
+  subsequent runs are incremental. `cargo fmt`/`cargo clippy` need `protoc`
+  on `PATH` (`server/pb` builds the protobuf definitions).
 
 ## CI
 

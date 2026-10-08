@@ -1,0 +1,5 @@
+#!/bin/sh
+# Mandatory pre-commit checks (clippy, fmt, typos, ...) — see the justfile.
+# Enable once per clone with: just install-hooks
+# Bypass for WIP commits with: git commit --no-verify
+exec just check
