@@ -41,6 +41,12 @@ pub enum Relation {
     Files,
     #[sea_orm(has_one = "super::manager_role_relation::Entity")]
     ManagerRoleRelation,
+    #[sea_orm(has_many = "super::matrix_access_tokens::Entity")]
+    MatrixAccessTokens,
+    #[sea_orm(has_many = "super::matrix_devices::Entity")]
+    MatrixDevices,
+    #[sea_orm(has_many = "super::matrix_rooms::Entity")]
+    MatrixRooms,
     #[sea_orm(has_many = "super::message_records::Entity")]
     MessageRecords,
     #[sea_orm(has_many = "super::recall_vote_records::Entity")]
@@ -68,6 +74,24 @@ impl Related<super::announcement::Entity> for Entity {
 impl Related<super::manager_role_relation::Entity> for Entity {
     fn to() -> RelationDef {
         Relation::ManagerRoleRelation.def()
+    }
+}
+
+impl Related<super::matrix_access_tokens::Entity> for Entity {
+    fn to() -> RelationDef {
+        Relation::MatrixAccessTokens.def()
+    }
+}
+
+impl Related<super::matrix_devices::Entity> for Entity {
+    fn to() -> RelationDef {
+        Relation::MatrixDevices.def()
+    }
+}
+
+impl Related<super::matrix_rooms::Entity> for Entity {
+    fn to() -> RelationDef {
+        Relation::MatrixRooms.def()
     }
 }
 

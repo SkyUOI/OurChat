@@ -1,6 +1,13 @@
+pub mod auth;
 pub mod defines;
+pub mod error;
+pub mod event;
+pub mod keys;
 pub mod route;
+pub mod ruma_wrapper;
 
-pub fn configure_matrix() -> axum::Router {
+pub use auth::MatrixState;
+
+pub fn configure_matrix() -> axum::Router<MatrixState> {
     axum::Router::new().nest("/client", route::client::configure_route())
 }

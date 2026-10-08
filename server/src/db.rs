@@ -4,6 +4,7 @@ pub mod file_storage;
 pub mod friend;
 pub mod helper;
 pub mod manager;
+pub mod matrix;
 pub mod messages;
 pub mod metrics;
 pub mod recall_vote;

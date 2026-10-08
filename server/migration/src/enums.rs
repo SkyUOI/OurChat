@@ -259,6 +259,76 @@ pub enum Stickers {
 }
 
 #[derive(DeriveIden)]
+pub enum MatrixDevices {
+    Table,
+    UserId,
+    DeviceId,
+    DisplayName,
+    CreatedAt,
+    LastSeenTs,
+    LastSeenIp,
+}
+
+#[derive(DeriveIden)]
+pub enum MatrixAccessTokens {
+    Table,
+    TokenHash,
+    UserId,
+    DeviceId,
+    CreatedAt,
+    ExpiresAt,
+    Valid,
+}
+
+#[derive(DeriveIden)]
+pub enum MatrixRooms {
+    Table,
+    RoomId,
+    RoomVersion,
+    Creator,
+    CreatedAt,
+}
+
+#[derive(DeriveIden)]
+pub enum MatrixEvents {
+    Table,
+    StreamOrdering,
+    EventId,
+    RoomId,
+    Sender,
+    EventType,
+    StateKey,
+    Content,
+    EventJson,
+    OriginServerTs,
+    Depth,
+    PrevEvents,
+    AuthEvents,
+    Redacts,
+    SoftFailed,
+    Rejected,
+}
+
+#[derive(DeriveIden)]
+pub enum MatrixRoomState {
+    Table,
+    RoomId,
+    EventType,
+    StateKey,
+    EventId,
+}
+
+#[derive(DeriveIden)]
+pub enum MatrixRoomMembers {
+    Table,
+    RoomId,
+    UserId,
+    Membership,
+    EventId,
+    UpdatedAt,
+}
+
+#[derive(DeriveIden)]
 pub enum MetricsHistory {
     Table,
     Id,

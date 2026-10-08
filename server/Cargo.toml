@@ -37,6 +37,8 @@ fake = { workspace = true, optional = true }
 zxcvbn.workspace = true
 email_address.workspace = true
 tower.workspace = true
+ruma.workspace = true
+pkcs8.workspace = true
 #secrecy.workspace = true
 utils = { path = "utils" }
 reqwest.workspace = true

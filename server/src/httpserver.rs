@@ -230,7 +230,11 @@ impl HttpServer {
                 ]);
 
             let matrix_router = axum::Router::new()
-                .nest("/_matrix", crate::matrix::configure_matrix())
+                .nest(
+                    "/_matrix",
+                    crate::matrix::configure_matrix()
+                        .with_state((db_pool.clone(), shared_data.clone())),
+                )
                 .nest(
                     "/.well-known",
                     crate::matrix::route::wellknown::configure_route()

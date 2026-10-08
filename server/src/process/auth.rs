@@ -16,7 +16,7 @@ use sea_orm::{ColumnTrait, DbErr, EntityTrait, QueryFilter};
 use tonic::{Response, Status};
 
 #[derive(Debug, thiserror::Error)]
-enum AuthError {
+pub(crate) enum AuthError {
     #[error("user not found")]
     UserNotFound,
     #[error("wrong password")]
@@ -38,7 +38,7 @@ enum AuthError {
 /// Check if the user account is locked due to too many failed login attempts.
 ///
 /// Returns Ok if not locked, Err(AuthError::AccountLocked) if locked.
-async fn check_account_locked(
+pub(crate) async fn check_account_locked(
     user_id: ID,
     redis_conn: &mut impl redis::AsyncCommands,
     max_attempts: u32,
@@ -55,7 +55,7 @@ async fn check_account_locked(
 }
 
 /// Increment the failed login counter for a user.
-async fn increment_failed_login(
+pub(crate) async fn increment_failed_login(
     user_id: ID,
     redis_conn: &mut impl redis::AsyncCommands,
     lock_duration_seconds: u64,
@@ -75,7 +75,7 @@ async fn increment_failed_login(
 }
 
 /// Clear failed login attempts for a user after successful login.
-async fn clear_failed_login(
+pub(crate) async fn clear_failed_login(
     user_id: ID,
     redis_conn: &mut impl redis::AsyncCommands,
 ) -> Result<(), AuthError> {
@@ -211,7 +211,7 @@ pub async fn auth(
     }
 }
 
-fn verify_password_hash(password: &str, password_hash: &str) -> anyhow::Result<()> {
+pub(crate) fn verify_password_hash(password: &str, password_hash: &str) -> anyhow::Result<()> {
     let expected = PasswordHash::new(password_hash).context("Not PHC string")?;
     argon2::Argon2::default()
         .verify_password(password.as_bytes(), &expected)

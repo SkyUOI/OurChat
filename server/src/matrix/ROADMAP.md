@@ -1,0 +1,85 @@
+# Matrix Support Roadmap
+
+This document tracks the phased plan for building a complete Matrix
+homeserver into OurChat, natively on [ruma](https://ruma.dev/) (MIT). The
+agreed direction: native implementation, full federation as the end goal,
+compatibility with all Matrix clients including Element X.
+
+Research summary (2026-10):
+
+- ruma 0.17 covers the Matrix 1.18+ API surface as typed request/response and
+  event types, plus `ruma-signatures` (ed25519 event signing) and
+  `ruma-state-res` (room state resolution). What ruma deliberately does NOT
+  provide — storage, sync engine, media repo, federation queues — is what the
+  phases below build.
+- 2026 client compat requires: classic `/v3/sync`, native Sliding Sync
+  (MSC4186) for Element X, authenticated media (MSC3916), room versions 11/12.
+- Reference servers for code reading: Conduit (Famedly, Apache-2.0),
+  Continuwuity and Tuwunel (conduwuit successors). All are RocksDB-based;
+  OurChat uses Postgres/SeaORM, so the storage layer is ours to design.
+- Identity servers (Sydent) and push gateways (Sygnal) are optional.
+- Compliance is measured with Complement (black-box test harness); each phase
+  below should extend `server/tests/matrix_test/` and, from the federation
+  phases on, wire a Complement job.
+
+## Architecture decisions
+
+- **Identity mapping**: MXID = `@<escaped_ocid>:<domain>`; escaping follows the
+  spec appendix (`A` → `_a`, `_` → `__`, other bytes `=XX`). Login accepts a
+  bare OCID, an escaped localpart, or a full MXID, with a case-insensitive
+  fallback because clients downcase localparts (`src/matrix/defines.rs`).
+- **Auth**: opaque access tokens (SHA-3-256 hash stored in
+  `matrix_access_tokens`), one row per device in `matrix_devices`; reuses the
+  argon2 password verification, Redis login lockout, and account-status
+  checks from the native login path.
+- **Event model**: Matrix rooms are stored as append-only PDU event streams
+  from day one (federation-ready), separate from OurChat's `session`
+  snapshot model. Bridging between the two worlds lands in phase 5.
+- **Wire types**: phase 1 endpoints use hand-rolled serde structs; ruma
+  endpoint types implement `IncomingRequest`/`OutgoingResponse` instead of
+  serde, so a Conduit-style `Ruma` extractor/response wrapper is introduced
+  in phase 2 where the type coverage pays for it.
+
+## Phases
+
+- [x] **Phase 1 — Auth foundation** (2026-10): `GET/POST /v3/login` (password
+  flow), `GET /v3/whoami`, `POST /v3/logout`; `matrix_devices` +
+  `matrix_access_tokens` tables; `MatrixError` standard error format;
+  `MatrixAuth` bearer extractor; OCID↔MXID escaping; tests in
+  `server/tests/matrix_test/auth.rs`.
+- [x] **Phase 2 — Rooms & events core** (2026-10): `matrix_rooms` (room
+  version 10/11, default 11), `matrix_events` (full PDU storage: prev/auth
+  chains, content/reference hashes, signatures, global `stream_ordering`),
+  `matrix_room_state` current-state cache, `matrix_room_members` membership
+  cache; `POST /v3/createRoom` (presets, initial_state, invites, PL
+  overrides), `POST /v3/joined_rooms`, state reads (`GET /rooms/{id}/state…`);
+  ed25519 server signing key persisted in `server_info.json`
+  (`matrix/keys.rs`); the `Ruma`/`RumaResponse` axum↔ruma bridge
+  (`matrix/ruma_wrapper.rs`); tests in `server/tests/matrix_test/rooms.rs`.
+  Deferred into later phases: `matrix_state_snapshots` + full state-res (join
+  paths in phase 4, federation in phase 8) and room v12.
+- [ ] **Phase 3 — Messaging**: classic `GET /v3/sync` (global stream
+  position tokens), `PUT /v3/rooms/{id}/send/{type}/{txnId}` with txn
+  idempotency, `GET /v3/messages` pagination, state endpoints.
+- [ ] **Phase 4 — Full room ops**: invite/kick/ban/leave/forget, room
+  aliases, directory, tags, account data, filters, profile endpoints.
+- [ ] **Phase 5 — OurChat bridge**: bidirectional projection between OurChat
+  `session`s and Matrix rooms so native clients and Matrix clients share one
+  conversation; E2EE models stay separate (Olm/Megolm vs OurChat room keys).
+- [ ] **Phase 6 — E2EE plumbing**: `keys/upload|query|claim`,
+  `keys/device_signing`, key backups, `sendToDevice`, to-device messages in
+  sync (server only stores and relays).
+- [ ] **Phase 7 — Media repository**: authenticated media (MSC3916)
+  `/_matrix/client/v1/media/{download,thumbnail,config}`, mxc URIs mapped
+  onto `files` + `files_storage`.
+- [ ] **Phase 8 — Federation I**: ed25519 server signing keys,
+  `/.well-known/matrix/server`, X-Matrix request authentication, event
+  signature/hash validation, `make_join`/`send_join` v2.
+- [ ] **Phase 9 — Federation II**: `send` transactions (PDU/EDU), backfill,
+  state endpoints, invites over federation, device-list EDUs, remote media.
+- [ ] **Phase 10 — Element X readiness**: native Sliding Sync (MSC4186),
+  push rules/pushers, receipts, presence, typing.
+- [ ] **Continuous**: Complement CI job; keep `just check` green.
+
+Each phase keeps the `http.enable_matrix` flag gating and extends
+`server/tests/matrix_test/`.

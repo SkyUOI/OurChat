@@ -476,6 +476,45 @@ impl TestApp {
         self.http_get(format!("_matrix/{}", name.as_ref())).await
     }
 
+    pub async fn matrix_api_get_with_token(
+        &self,
+        name: impl AsRef<str>,
+        bearer: &str,
+    ) -> Result<reqwest::Response, reqwest::Error> {
+        self.http_get_with_token(format!("_matrix/{}", name.as_ref()), bearer)
+            .await
+    }
+
+    pub async fn matrix_api_post(
+        &self,
+        name: impl AsRef<str>,
+        bearer: Option<&str>,
+        json: &serde_json::Value,
+    ) -> Result<reqwest::Response, reqwest::Error> {
+        let mut request = self.http_client.post(self.matrix_base_url(name));
+        if let Some(token) = bearer {
+            request = request.bearer_auth(token);
+        }
+        request.json(json).send().await
+    }
+
+    fn matrix_base_url(&self, name: impl AsRef<str>) -> String {
+        let mut base_url = self.app_config.http_cfg.base_url();
+        if let Some(host) = base_url.host()
+            && (host == "0.0.0.0" || host == "127.0.0.1")
+        {
+            let port = base_url.port_u16().unwrap_or(80);
+            let mut parts = base_url.into_parts();
+            parts.authority = Some(format!("localhost:{port}").parse().unwrap());
+            base_url = http::Uri::from_parts(parts).unwrap();
+        }
+        // A Uri with an empty path renders with a trailing slash; don't
+        // introduce a `//` in the request path.
+        let base = base_url.to_string();
+        let base = base.strip_suffix('/').unwrap_or(&base);
+        format!("{base}/_matrix/{}", name.as_ref())
+    }
+
     pub async fn http_get(
         &self,
         url: impl AsRef<str>,
@@ -491,6 +530,27 @@ impl TestApp {
         }
         self.http_client
             .get(format!("{}{}", base_url, url.as_ref()))
+            .send()
+            .await
+    }
+
+    pub async fn http_get_with_token(
+        &self,
+        url: impl AsRef<str>,
+        bearer: &str,
+    ) -> Result<reqwest::Response, reqwest::Error> {
+        let mut base_url = self.app_config.http_cfg.base_url();
+        if let Some(host) = base_url.host()
+            && (host == "0.0.0.0" || host == "127.0.0.1")
+        {
+            let port = base_url.port_u16().unwrap_or(80);
+            let mut parts = base_url.into_parts();
+            parts.authority = Some(format!("localhost:{port}").parse().unwrap());
+            base_url = http::Uri::from_parts(parts).unwrap();
+        }
+        self.http_client
+            .get(format!("{}{}", base_url, url.as_ref()))
+            .bearer_auth(bearer)
             .send()
             .await
     }

@@ -207,6 +207,11 @@ default-features = false
 version = "2"
 default-features = false
 
+[workspace.dependencies.pkcs8]
+version = "0.11"
+default-features = false
+features = ["alloc"]
+
 [workspace.dependencies.email_address]
 version = "0"
 default-features = false
@@ -373,6 +378,11 @@ features = ["rt_tokio_1"]
 version = "0"
 default-features = false
 features = ["ring", "aws_lc_rs"]
+
+[workspace.dependencies.ruma]
+version = "0.17"
+default-features = false
+features = ["client-api", "signatures", "state-res"]
 
 [workspace.dependencies.axum]
 version = "0.8"

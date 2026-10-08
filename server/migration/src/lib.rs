@@ -29,6 +29,8 @@ mod m20261006_000000_remove_member_recall_permission;
 mod m20261006_000001_add_session_invitation_policy;
 mod m20261006_000002_create_recall_votes;
 mod m20261006_000003_create_stickers;
+mod m20261008_000000_create_matrix_auth;
+mod m20261008_000001_create_matrix_rooms;
 
 pub struct Migrator;
 
@@ -56,6 +58,8 @@ impl MigratorTrait for Migrator {
             Box::new(m20261006_000001_add_session_invitation_policy::Migration),
             Box::new(m20261006_000002_create_recall_votes::Migration),
             Box::new(m20261006_000003_create_stickers::Migration),
+            Box::new(m20261008_000000_create_matrix_auth::Migration),
+            Box::new(m20261008_000001_create_matrix_rooms::Migration),
         ]
     }
 }

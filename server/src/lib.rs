@@ -86,6 +86,10 @@ struct ServerInfo {
     secret: String,
     server_name: String,
     version: u64,
+    /// PKCS#8 DER ed25519 key used to sign Matrix events, hex-encoded.
+    /// Generated on first use and persisted back into the file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    matrix_signing_key: Option<String>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -198,6 +202,9 @@ fn update_server_info(origin_info: serde_json::Value) -> Result<ServerInfo, Serv
         secret,
         server_name: server_name_value,
         version,
+        matrix_signing_key: origin_info
+            .get("matrix_signing_key")
+            .and_then(|k| serde_json::from_value(k.clone()).ok()),
     };
 
     backup_server_info()?;
@@ -234,6 +241,7 @@ fn create_new_server_info() -> Result<ServerInfo, ServerInfoError> {
         secret: helper::generate_random_string(SECRET_LEN),
         server_name,
         version: constants::SERVER_INFO_JSON_VERSION,
+        matrix_signing_key: None,
     };
 
     write_server_info(&info)?;

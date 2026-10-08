@@ -1,6 +1,8 @@
-use axum::{Json, routing::get};
+use axum::{Json, routing};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+
+use crate::matrix::auth::MatrixState;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct VersionResponse {
@@ -16,6 +18,13 @@ pub async fn versions() -> Json<VersionResponse> {
     Json(response)
 }
 
-pub fn configure_route() -> axum::Router {
-    axum::Router::new().route("/versions", get(versions))
+pub fn configure_route() -> axum::Router<MatrixState> {
+    axum::Router::new()
+        .route("/versions", routing::get(versions))
+        .nest(
+            "/v3",
+            super::login::configure_route()
+                .merge(super::session::configure_route())
+                .merge(super::rooms::configure_route()),
+        )
 }
