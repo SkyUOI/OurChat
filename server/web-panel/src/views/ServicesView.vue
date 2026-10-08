@@ -60,6 +60,12 @@ const services = ref([
   { name: 'RabbitMQ', status: 'running', uptime: '5d 12h' },
 ])
 
+interface ServiceInfo {
+  name: string
+  status: string
+  uptime: string
+}
+
 const refreshServices = async () => {
   loading.value = true
   // Simulate API call
@@ -69,15 +75,15 @@ const refreshServices = async () => {
   }, 1000)
 }
 
-const restartService = (service: any) => {
+const restartService = (service: ServiceInfo) => {
   ElMessage.info(`${t('restarting')} ${service.name}...`)
 }
 
-const startService = (service: any) => {
+const startService = (service: ServiceInfo) => {
   ElMessage.info(`${t('starting')} ${service.name}...`)
 }
 
-const stopService = (service: any) => {
+const stopService = (service: ServiceInfo) => {
   ElMessage.info(`${t('stopping')} ${service.name}...`)
 }
 

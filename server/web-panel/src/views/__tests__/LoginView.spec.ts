@@ -51,6 +51,7 @@ const i18n = createI18n({
   locale: 'en',
   messages: {
     en: {
+      serverControlPanel: 'Server Control Panel',
       adminLogin: 'Admin Login',
       usernamePlaceholder: 'Username',
       passwordPlaceholder: 'Password',
@@ -88,7 +89,7 @@ describe('LoginView', () => {
     const wrapper = mountComponent()
     await wrapper.vm.$nextTick()
 
-    expect(wrapper.find('h2').text()).toContain('Admin Login')
+    expect(wrapper.find('h2').text()).toContain('Server Control Panel')
     expect(wrapper.find('input[type="password"]').exists()).toBe(true)
     expect(wrapper.find('button[type="submit"]').exists()).toBe(true)
   })

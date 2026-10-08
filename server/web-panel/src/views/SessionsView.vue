@@ -345,9 +345,8 @@ const fetchSessions = async () => {
     loading.value = true
 
     // Import QueryValues enum
-    const { QueryValues } = await import(
-      '@/api/service/ourchat/session/get_session_info/v1/get_session_info'
-    )
+    const { QueryValues } =
+      await import('@/api/service/ourchat/session/get_session_info/v1/get_session_info')
 
     // Build request
     const request: ListSessionsRequest = {

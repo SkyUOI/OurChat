@@ -141,9 +141,8 @@ const loadUserInfo = async () => {
 
   try {
     // Fetch account info
-    const { GetAccountInfoRequest, QueryValues } = await import(
-      '@/api/service/ourchat/get_account_info/v1/get_account_info'
-    )
+    const { GetAccountInfoRequest, QueryValues } =
+      await import('@/api/service/ourchat/get_account_info/v1/get_account_info')
     const request = GetAccountInfoRequest.create({
       requestValues: [
         QueryValues.USER_NAME,
