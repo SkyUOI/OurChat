@@ -81,6 +81,86 @@ pub async fn sync_events(
         response.rooms.invite.insert(room_id, invited_room);
     }
 
+    // Left/banned rooms (incremental only): show the leave in the timeline
+    // once, so clients can drop the room.
+    if let Some(since) = since {
+        let left = event::left_room_ids(&pool.db_pool, &auth.mxid, since)
+            .await
+            .map_err(db_error)?;
+        for room_id in left {
+            let Some(room_id) = parse_room_id(&room_id) else {
+                continue;
+            };
+            let rows = event::room_events_after(&pool.db_pool, &room_id, since, TIMELINE_LIMIT)
+                .await
+                .map_err(db_error)?;
+            if rows.is_empty() {
+                continue;
+            }
+            let mut left_room = sync_events::v3::LeftRoom::new();
+            left_room.timeline.events = rows
+                .iter()
+                .map(sync_event)
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap_or_default();
+            response.rooms.leave.insert(room_id, left_room);
+        }
+    }
+
+    // Global and per-room account data (including m.tag).
+    let account_data = super::config_data::account_data_events(&pool.db_pool, auth.user_id)
+        .await
+        .map_err(db_error)?;
+    for (room_id, data_type, content) in account_data {
+        let raw = match serde_json::from_value::<
+            ruma::serde::Raw<ruma::events::AnyGlobalAccountDataEvent>,
+        >(serde_json::json!({ "type": data_type, "content": content }))
+        {
+            Ok(raw) => raw,
+            Err(_) => continue,
+        };
+        if room_id.is_empty() {
+            response.account_data.events.push(raw);
+        } else if let Some(joined_room) = ruma::RoomId::parse(room_id)
+            .ok()
+            .and_then(|id| response.rooms.join.get_mut(&id))
+        {
+            let raw = serde_json::from_value::<
+                ruma::serde::Raw<ruma::events::AnyRoomAccountDataEvent>,
+            >(serde_json::json!({ "type": data_type, "content": content }))
+            .ok();
+            if let Some(raw) = raw {
+                joined_room.account_data.events.push(raw);
+            }
+        }
+    }
+    // Room tags surface as the m.tag room account data event.
+    let joined_ids = response
+        .rooms
+        .join
+        .keys()
+        .map(|r| r.to_string())
+        .collect::<Vec<_>>();
+    for room_id in joined_ids {
+        let tags = super::config_data::room_tags(&pool.db_pool, auth.user_id, &room_id)
+            .await
+            .map_err(db_error)?;
+        if tags.is_empty() {
+            continue;
+        }
+        let tag_map = serde_json::Map::from_iter(tags);
+        if let Ok(raw) =
+            serde_json::from_value::<ruma::serde::Raw<ruma::events::AnyRoomAccountDataEvent>>(
+                serde_json::json!({ "type": "m.tag", "content": { "tags": tag_map } }),
+            )
+            && let Some(room) = RoomId::parse(&room_id)
+                .ok()
+                .and_then(|id| response.rooms.join.get_mut(&id))
+        {
+            room.account_data.events.push(raw);
+        }
+    }
+
     Ok(RumaResponse(response))
 }
 

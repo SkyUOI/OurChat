@@ -45,6 +45,8 @@ pub enum Relation {
     MatrixAccessTokens,
     #[sea_orm(has_many = "super::matrix_devices::Entity")]
     MatrixDevices,
+    #[sea_orm(has_one = "super::matrix_profiles::Entity")]
+    MatrixProfiles,
     #[sea_orm(has_many = "super::matrix_rooms::Entity")]
     MatrixRooms,
     #[sea_orm(has_many = "super::message_records::Entity")]
@@ -86,6 +88,12 @@ impl Related<super::matrix_access_tokens::Entity> for Entity {
 impl Related<super::matrix_devices::Entity> for Entity {
     fn to() -> RelationDef {
         Relation::MatrixDevices.def()
+    }
+}
+
+impl Related<super::matrix_profiles::Entity> for Entity {
+    fn to() -> RelationDef {
+        Relation::MatrixProfiles.def()
     }
 }
 

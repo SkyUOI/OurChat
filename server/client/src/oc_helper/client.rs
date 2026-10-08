@@ -498,6 +498,18 @@ impl TestApp {
         request.json(json).send().await
     }
 
+    pub async fn matrix_api_delete(
+        &self,
+        name: impl AsRef<str>,
+        bearer: Option<&str>,
+    ) -> Result<reqwest::Response, reqwest::Error> {
+        let mut request = self.http_client.delete(self.matrix_base_url(name));
+        if let Some(token) = bearer {
+            request = request.bearer_auth(token);
+        }
+        request.send().await
+    }
+
     pub async fn matrix_api_put(
         &self,
         name: impl AsRef<str>,

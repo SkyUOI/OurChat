@@ -65,8 +65,16 @@ Research summary (2026-10):
   pagination (`t{stream}` tokens), plus the invite/join/leave membership
   trio with power-level checks (pulled forward from phase 4 so two clients
   can message end-to-end); tests in `server/tests/matrix_test/messaging.rs`.
-- [ ] **Phase 4 — Full room ops**: kick/ban/unban/forget, room
-  aliases, directory, tags, account data, filters, profile endpoints.
+- [x] **Phase 4 — Full room ops** (2026-10): kick/ban/unban/forget with
+  power-over-user checks (`matrix/authz.rs`), `PUT /rooms/{id}/state/…` for
+  client-driven state updates, redactions with real per-room-version content
+  stripping (`redact_in_place`), `GET /rooms/{id}/members|event/{id}|aliases`,
+  the alias directory (`matrix_room_aliases`), profile
+  displayname/avatar_url (`matrix_profiles`, OurChat name as fallback),
+  global+room account data and tags surfaced as m.tag in sync
+  (`matrix_account_data`, `matrix_room_tags`), filters (`matrix_filters`),
+  and the sync leave section; tests in `room_ops.rs` and
+  `profile_config.rs`.
 - [ ] **Phase 5 — OurChat bridge**: bidirectional projection between OurChat
   `session`s and Matrix rooms so native clients and Matrix clients share one
   conversation; E2EE models stay separate (Olm/Megolm vs OurChat room keys).

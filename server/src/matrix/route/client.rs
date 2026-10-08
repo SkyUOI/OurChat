@@ -28,6 +28,9 @@ pub fn configure_route() -> axum::Router<MatrixState> {
                 .merge(super::rooms::configure_route())
                 .merge(super::membership::configure_route())
                 .merge(super::message::configure_route())
+                .merge(super::room_ops::configure_route())
+                .merge(super::profile::configure_route())
+                .merge(super::config_data::configure_route())
                 .merge(super::sync::configure_route()),
         )
 }

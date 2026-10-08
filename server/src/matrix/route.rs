@@ -1,7 +1,10 @@
 pub mod client;
+pub mod config_data;
 pub mod login;
 pub mod membership;
 pub mod message;
+pub mod profile;
+pub mod room_ops;
 pub mod rooms;
 pub mod session;
 pub mod sync;

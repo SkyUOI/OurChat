@@ -340,6 +340,49 @@ pub enum MatrixEventTxns {
 }
 
 #[derive(DeriveIden)]
+pub enum MatrixProfiles {
+    Table,
+    UserId,
+    Displayname,
+    AvatarUrl,
+}
+
+#[derive(DeriveIden)]
+pub enum MatrixAccountData {
+    Table,
+    UserId,
+    RoomId,
+    DataType,
+    Content,
+}
+
+#[derive(DeriveIden)]
+pub enum MatrixFilters {
+    Table,
+    Id,
+    UserId,
+    Filter,
+}
+
+#[derive(DeriveIden)]
+pub enum MatrixRoomTags {
+    Table,
+    UserId,
+    RoomId,
+    Tag,
+    Content,
+}
+
+#[derive(DeriveIden)]
+pub enum MatrixRoomAliases {
+    Table,
+    Alias,
+    RoomId,
+    Creator,
+    CreatedAt,
+}
+
+#[derive(DeriveIden)]
 pub enum MetricsHistory {
     Table,
     Id,

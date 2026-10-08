@@ -447,6 +447,81 @@ pub async fn joined_room_ids(
     Ok(rows.into_iter().map(|r| r.room_id).collect())
 }
 
+/// Remove the user's membership-cache row (POST /forget).
+pub async fn forget_room_member(
+    db: &DatabaseConnection,
+    room_id: &ruma::RoomId,
+    user_id: &UserId,
+) -> Result<(), DbErr> {
+    MatrixRoomMembers::delete_many()
+        .filter(matrix_room_members::Column::RoomId.eq(room_id.to_string()))
+        .filter(matrix_room_members::Column::UserId.eq(user_id.to_string()))
+        .exec(db)
+        .await?;
+    Ok(())
+}
+
+/// A stored room event.
+pub struct RoomEventRow {
+    pub event_id: String,
+    pub sender: String,
+    pub event_json: serde_json::Value,
+}
+
+/// Look up one event of a room by ID.
+pub async fn find_room_event(
+    db: &DatabaseConnection,
+    room_id: &ruma::RoomId,
+    event_id: &ruma::EventId,
+) -> Result<Option<RoomEventRow>, DbErr> {
+    let row = MatrixEvents::find()
+        .filter(matrix_events::Column::RoomId.eq(room_id.to_string()))
+        .filter(matrix_events::Column::EventId.eq(event_id.to_string()))
+        .one(db)
+        .await?;
+    Ok(row.map(|r| RoomEventRow {
+        event_id: r.event_id,
+        sender: r.sender,
+        event_json: r.event_json,
+    }))
+}
+
+/// Apply the room version's redaction algorithm to a stored event, so the
+/// redacted parts disappear from history.
+pub async fn redact_stored_event(
+    db: &DatabaseConnection,
+    room_id: &ruma::RoomId,
+    event_id: &ruma::EventId,
+) -> Result<(), DbErr> {
+    let Some(row) = MatrixEvents::find()
+        .filter(matrix_events::Column::RoomId.eq(room_id.to_string()))
+        .filter(matrix_events::Column::EventId.eq(event_id.to_string()))
+        .one(db)
+        .await?
+    else {
+        return Ok(());
+    };
+    let Some(version) = room_version(db, room_id).await? else {
+        return Ok(());
+    };
+    let Some(rules) = version.rules() else {
+        return Ok(());
+    };
+
+    let canonical_value =
+        ruma::canonical_json::CanonicalJsonValue::try_from(row.event_json.clone());
+    if let Ok(ruma::canonical_json::CanonicalJsonValue::Object(mut canonical)) = canonical_value {
+        // Redacting invalidates the content hash; keep signatures as they
+        // were (the redacted form is what gets re-signed on federation).
+        let _ = ruma::canonical_json::redact_in_place(&mut canonical, &rules.redaction, None);
+        let redacted = serde_json::to_value(&canonical).unwrap_or(row.event_json.clone());
+        let mut am: matrix_events::ActiveModel = row.into();
+        am.event_json = Set(redacted);
+        am.update(db).await?;
+    }
+    Ok(())
+}
+
 // ---------------------------------------------------------------------------
 // Timeline queries (sync + /messages pagination)
 // ---------------------------------------------------------------------------
@@ -565,6 +640,33 @@ pub async fn invited_room_ids(
                 .collect())
         }
     }
+}
+
+/// Rooms where the user's membership became leave/ban after `since`
+/// (for the sync leave section).
+pub async fn left_room_ids(
+    db: &DatabaseConnection,
+    user_id: &UserId,
+    since: i64,
+) -> Result<Vec<String>, DbErr> {
+    let rows = MatrixEvents::find()
+        .filter(matrix_events::Column::EventType.eq("m.room.member"))
+        .filter(matrix_events::Column::StateKey.eq(user_id.to_string()))
+        .filter(matrix_events::Column::StreamOrdering.gt(since))
+        .all(db)
+        .await?;
+    Ok(rows
+        .into_iter()
+        .filter(|r| {
+            matches!(
+                r.content
+                    .get("membership")
+                    .and_then(serde_json::Value::as_str),
+                Some("leave") | Some("ban")
+            )
+        })
+        .map(|r| r.room_id)
+        .collect())
 }
 
 // ---------------------------------------------------------------------------

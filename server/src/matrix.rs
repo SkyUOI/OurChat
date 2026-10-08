@@ -1,4 +1,5 @@
 pub mod auth;
+pub mod authz;
 pub mod defines;
 pub mod error;
 pub mod event;

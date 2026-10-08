@@ -16,6 +16,8 @@ pub struct Model {
 pub enum Relation {
     #[sea_orm(has_many = "super::matrix_events::Entity")]
     MatrixEvents,
+    #[sea_orm(has_many = "super::matrix_room_aliases::Entity")]
+    MatrixRoomAliases,
     #[sea_orm(has_many = "super::matrix_room_members::Entity")]
     MatrixRoomMembers,
     #[sea_orm(has_many = "super::matrix_room_state::Entity")]
@@ -28,6 +30,12 @@ pub enum Relation {
         on_delete = "Cascade"
     )]
     User,
+}
+
+impl Related<super::matrix_room_aliases::Entity> for Entity {
+    fn to() -> RelationDef {
+        Relation::MatrixRoomAliases.def()
+    }
 }
 
 impl Related<super::matrix_room_members::Entity> for Entity {

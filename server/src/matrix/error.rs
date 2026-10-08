@@ -62,6 +62,11 @@ impl MatrixError {
         Self::new(StatusCode::BAD_REQUEST, "M_UNSUPPORTED_ROOM_VERSION", msg)
     }
 
+    /// 409: The resource already exists (e.g. a room alias).
+    pub fn conflict(msg: &str) -> Self {
+        Self::new(StatusCode::CONFLICT, "M_UNKNOWN", msg)
+    }
+
     /// 413: The request body is too large.
     pub fn too_large(msg: &str) -> Self {
         Self::new(StatusCode::PAYLOAD_TOO_LARGE, "M_TOO_LARGE", msg)
