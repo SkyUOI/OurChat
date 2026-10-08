@@ -16,6 +16,7 @@ pub mod matrix_events;
 pub mod matrix_filters;
 pub mod matrix_one_time_keys;
 pub mod matrix_profiles;
+pub mod matrix_remote_server_keys;
 pub mod matrix_room_aliases;
 pub mod matrix_room_members;
 pub mod matrix_room_state;

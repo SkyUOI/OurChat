@@ -415,6 +415,16 @@ pub enum MatrixToDeviceMessages {
 }
 
 #[derive(DeriveIden)]
+pub enum MatrixRemoteServerKeys {
+    Table,
+    ServerName,
+    KeyId,
+    PublicKey,
+    ValidUntilTs,
+    FetchedAt,
+}
+
+#[derive(DeriveIden)]
 pub enum MetricsHistory {
     Table,
     Id,

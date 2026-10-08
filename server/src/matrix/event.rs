@@ -166,20 +166,64 @@ async fn create_event_inner(
     let event_id = EventId::parse(&event_id_str)
         .map_err(|e| MatrixError::unknown(format!("invalid event id: {e}")))?;
 
+    persist_event(
+        db,
+        &room.room_id,
+        &event_id,
+        sender,
+        event_type,
+        state_key.as_deref(),
+        canonical_to_json(&content),
+        canonical_to_json(&pdu),
+        ts,
+        depth,
+        ids_to_json(extremities.iter().map(|(id, _)| id.as_str())),
+        ids_to_json(auth_event_ids.iter().map(String::as_str)),
+        redacts.as_deref(),
+    )
+    .await?;
+
+    tracing::debug!(event_id = %event_id, room_id = %room.room_id, r#type = %event_type, "created matrix event");
+    Ok(event_id)
+}
+
+/// Persist an event and maintain the state/membership caches.
+#[allow(clippy::too_many_arguments)]
+pub async fn persist_event(
+    db: &DatabaseConnection,
+    room_id: &ruma::RoomId,
+    event_id: &EventId,
+    sender: &UserId,
+    event_type: &TimelineEventType,
+    state_key: Option<&str>,
+    content: serde_json::Value,
+    event_json: serde_json::Value,
+    origin_server_ts: i64,
+    depth: i64,
+    prev_events: serde_json::Value,
+    auth_events: serde_json::Value,
+    redacts: Option<&str>,
+) -> Result<(), MatrixError> {
+    // Extract membership before `content` is moved into the row.
+    let membership = if *event_type == TimelineEventType::RoomMember {
+        membership_of_content(&content)
+    } else {
+        None
+    };
     matrix_events::ActiveModel {
         stream_ordering: sea_orm::ActiveValue::NotSet,
         event_id: Set(event_id.to_string()),
-        room_id: Set(room.room_id.to_string()),
+        room_id: Set(room_id.to_string()),
         sender: Set(sender.to_string()),
         event_type: Set(event_type.to_string()),
-        state_key: Set(state_key.clone()),
-        content: Set(canonical_to_json(&content)),
-        event_json: Set(canonical_to_json(&pdu)),
-        origin_server_ts: Set(ts),
+        state_key: Set(state_key.map(str::to_owned)),
+        content: Set(content),
+        event_json: Set(event_json),
+        origin_server_ts: Set(origin_server_ts),
         depth: Set(depth),
-        prev_events: Set(ids_to_json(extremities.iter().map(|(id, _)| id.as_str()))),
-        auth_events: Set(ids_to_json(auth_event_ids.iter().map(String::as_str))),
-        redacts: Set(redacts),
+        prev_events: Set(prev_events),
+        auth_events: Set(auth_events),
+        redacts: Set(redacts.map(str::to_owned)),
         soft_failed: Set(false),
         rejected: Set(false),
     }
@@ -191,34 +235,256 @@ async fn create_event_inner(
     })?;
 
     // Maintain the state and membership caches.
-    if let Some(state_key) = &state_key {
-        upsert_room_state(
-            db,
-            &room.room_id,
-            &event_type.to_string(),
-            state_key,
-            &event_id,
-        )
-        .await
-        .map_err(db_error)?;
-        if *event_type == TimelineEventType::RoomMember {
-            let membership = content
-                .get("membership")
-                .and_then(|v| v.as_str())
-                .unwrap_or_default()
-                .to_owned();
-            upsert_room_member(db, &room.room_id, state_key, &membership, &event_id)
+    if let Some(state_key) = state_key {
+        upsert_room_state(db, room_id, &event_type.to_string(), state_key, event_id)
+            .await
+            .map_err(db_error)?;
+        if let Some(membership) = &membership {
+            upsert_room_member(db, room_id, state_key, membership, event_id)
                 .await
                 .map_err(db_error)?;
         }
     }
+    Ok(())
+}
 
-    tracing::debug!(event_id = %event_id, room_id = %room.room_id, r#type = %event_type, "created matrix event");
+fn membership_of_content(content: &serde_json::Value) -> Option<String> {
+    content
+        .get("membership")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_owned)
+}
+
+// ---------------------------------------------------------------------------
+// Foreign (federation) events
+// ---------------------------------------------------------------------------
+
+/// Validate and persist an already-signed event received over federation.
+///
+/// Checks the origin server's signature and the event's content hash,
+/// derives the event id from the reference hash, and updates the state and
+/// membership caches.
+pub async fn persist_foreign_event(
+    db: &DatabaseConnection,
+    room: &RoomContext,
+    origin: &ServerName,
+    pdu: CanonicalJsonObject,
+    origin_keys: &ruma::signatures::PublicKeyMap,
+) -> Result<OwnedEventId, MatrixError> {
+    let rules = room.room_version.rules().ok_or_else(|| {
+        MatrixError::unknown(format!("unsupported room version {}", room.room_version))
+    })?;
+
+    let get_str = |key: &str| pdu.get(key).and_then(|v| v.as_str()).map(str::to_owned);
+    let sender_str = get_str("sender")
+        .ok_or_else(|| MatrixError::new_bad_request("M_BAD_JSON", "event is missing sender"))?;
+    let sender = UserId::parse(&sender_str)
+        .map_err(|e| MatrixError::new_bad_request("M_BAD_JSON", &format!("invalid sender: {e}")))?;
+    if sender.server_name() != origin {
+        return Err(MatrixError::forbidden(
+            "Event sender does not match the request origin",
+        ));
+    }
+    let room_id_str = get_str("room_id")
+        .ok_or_else(|| MatrixError::new_bad_request("M_BAD_JSON", "event is missing room_id"))?;
+    if room_id_str != room.room_id.as_str() {
+        return Err(MatrixError::new_bad_request(
+            "M_BAD_JSON",
+            "event room_id mismatch",
+        ));
+    }
+    let event_type_str = get_str("type")
+        .ok_or_else(|| MatrixError::new_bad_request("M_BAD_JSON", "event is missing type"))?;
+    let event_type = TimelineEventType::from(event_type_str.as_str());
+    let state_key = get_str("state_key");
+    let depth = pdu
+        .get("depth")
+        .and_then(|v| v.as_integer())
+        .map(i64::from)
+        .unwrap_or(0);
+    let ts = pdu
+        .get("origin_server_ts")
+        .and_then(|v| v.as_integer())
+        .map(i64::from)
+        .unwrap_or_else(|| chrono::Utc::now().timestamp_millis());
+
+    // Full cryptographic validation: content hash + origin signature.
+    ruma::signatures::verify_event(origin_keys, &pdu, &rules).map_err(|e| {
+        tracing::warn!("federation event verification failed: {e:?}");
+        MatrixError::forbidden("Event failed signature or hash verification")
+    })?;
+
+    let event_id_str = format!(
+        "${}",
+        reference_hash(&pdu, &rules)
+            .map_err(|e| MatrixError::unknown(format!("failed to hash event: {e}")))?
+    );
+    let event_id = EventId::parse(&event_id_str)
+        .map_err(|e| MatrixError::unknown(format!("invalid event id: {e}")))?;
+
+    // Replayed federation events (e.g. a retried send_join) are idempotent.
+    if MatrixEvents::find()
+        .filter(matrix_events::Column::EventId.eq(event_id.to_string()))
+        .one(db)
+        .await
+        .map_err(db_error)?
+        .is_some()
+    {
+        return Ok(event_id);
+    }
+
+    let content = pdu
+        .get("content")
+        .cloned()
+        .map(|v| serde_json::to_value(&v).unwrap_or(serde_json::Value::Null))
+        .unwrap_or(serde_json::Value::Null);
+    let prev_events = pdu
+        .get("prev_events")
+        .cloned()
+        .map(|v| serde_json::to_value(&v).unwrap_or(serde_json::Value::Array(vec![])))
+        .unwrap_or(serde_json::Value::Array(vec![]));
+    let auth_events = pdu
+        .get("auth_events")
+        .cloned()
+        .map(|v| serde_json::to_value(&v).unwrap_or(serde_json::Value::Array(vec![])))
+        .unwrap_or(serde_json::Value::Array(vec![]));
+
+    persist_event(
+        db,
+        &room.room_id,
+        &event_id,
+        &sender,
+        &event_type,
+        state_key.as_deref(),
+        content,
+        canonical_to_json(&pdu),
+        ts,
+        depth,
+        prev_events,
+        auth_events,
+        get_str("redacts").as_deref(),
+    )
+    .await?;
+
+    tracing::debug!(event_id = %event_id, room_id = %room.room_id, "persisted federation event");
     Ok(event_id)
 }
 
+/// All events reachable via `auth_events` from the room's current state
+/// (excluding the state events themselves unless they are referenced).
+pub async fn auth_chain_events(
+    db: &DatabaseConnection,
+    room_id: &ruma::RoomId,
+) -> Result<Vec<serde_json::Value>, DbErr> {
+    let state = current_state_events(db, room_id).await?;
+    let mut queue: Vec<String> = state
+        .iter()
+        .flat_map(|e| auth_event_ids_of_json(&e.event_json))
+        .collect();
+    let mut seen: std::collections::HashSet<String> = queue.iter().cloned().collect();
+    let mut chain: std::collections::BTreeMap<String, serde_json::Value> = Default::default();
+
+    while let Some(event_id) = queue.pop() {
+        let Ok(parsed) = EventId::parse(event_id.as_str()) else {
+            continue;
+        };
+        let Some(row) = MatrixEvents::find()
+            .filter(matrix_events::Column::RoomId.eq(room_id.to_string()))
+            .filter(matrix_events::Column::EventId.eq(event_id.clone()))
+            .one(db)
+            .await?
+        else {
+            continue;
+        };
+        for id in auth_event_ids_of_json(&row.event_json) {
+            if seen.insert(id.clone()) {
+                queue.push(id);
+            }
+        }
+        chain.insert(row.event_id, row.event_json);
+        let _ = parsed;
+    }
+
+    Ok(chain.into_values().collect())
+}
+
+fn auth_event_ids_of_json(event_json: &serde_json::Value) -> Vec<String> {
+    event_json
+        .get("auth_events")
+        .and_then(|v| v.as_array())
+        .map(|a| {
+            a.iter()
+                .filter_map(|v| v.as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The room's current join rule value, e.g. "public" / "invite".
+pub async fn current_join_rule(db: &DatabaseConnection, room_id: &ruma::RoomId) -> Option<String> {
+    let state = current_state_events(db, room_id).await.ok()?;
+    state
+        .into_iter()
+        .find(|e| e.event_type == "m.room.join_rules" && e.state_key.as_deref() == Some(""))
+        .and_then(|e| {
+            e.event_json
+                .get("content")?
+                .get("join_rule")?
+                .as_str()
+                .map(str::to_owned)
+        })
+}
+
+/// Look up one event by ID across all rooms (federation /event).
+pub async fn find_room_event_any(
+    db: &DatabaseConnection,
+    event_id: &EventId,
+) -> Result<Option<crate::matrix::event::RoomEventRow>, DbErr> {
+    let row = MatrixEvents::find()
+        .filter(matrix_events::Column::EventId.eq(event_id.to_string()))
+        .one(db)
+        .await?;
+    Ok(row.map(|r| crate::matrix::event::RoomEventRow {
+        event_id: r.event_id,
+        sender: r.sender,
+        event_json: r.event_json,
+    }))
+}
+
+/// The event IDs of the room's auth chain (see [`auth_chain_events`]).
+pub async fn auth_chain_ids(
+    db: &DatabaseConnection,
+    room_id: &ruma::RoomId,
+) -> Result<Vec<String>, DbErr> {
+    let state = current_state_events(db, room_id).await?;
+    let mut queue: Vec<String> = state
+        .iter()
+        .flat_map(|e| auth_event_ids_of_json(&e.event_json))
+        .collect();
+    let mut seen: std::collections::HashSet<String> = queue.iter().cloned().collect();
+    let mut chain = vec![];
+
+    while let Some(event_id) = queue.pop() {
+        let Some(row) = MatrixEvents::find()
+            .filter(matrix_events::Column::RoomId.eq(room_id.to_string()))
+            .filter(matrix_events::Column::EventId.eq(event_id.clone()))
+            .one(db)
+            .await?
+        else {
+            continue;
+        };
+        for id in auth_event_ids_of_json(&row.event_json) {
+            if seen.insert(id.clone()) {
+                queue.push(id);
+            }
+        }
+        chain.push(row.event_id);
+    }
+    Ok(chain)
+}
+
 /// Events in the room that no other event references as a prev_event.
-async fn forward_extremities(
+pub async fn forward_extremities(
     db: &DatabaseConnection,
     room_id: &ruma::RoomId,
 ) -> Result<Vec<(OwnedEventId, i64)>, DbErr> {
@@ -248,7 +514,7 @@ async fn forward_extremities(
 /// The auth-relevant current state for the event being created (simplified
 /// from the spec's auth rules): create, power levels, sender's membership
 /// and, for membership events, the target's membership and join rules.
-async fn auth_event_ids_for(
+pub async fn auth_event_ids_for(
     db: &DatabaseConnection,
     room_id: &ruma::RoomId,
     event_type: &TimelineEventType,

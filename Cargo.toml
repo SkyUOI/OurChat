@@ -382,7 +382,7 @@ features = ["ring", "aws_lc_rs"]
 [workspace.dependencies.ruma]
 version = "0.17"
 default-features = false
-features = ["client-api", "signatures", "state-res"]
+features = ["client-api", "federation-api", "signatures", "state-res"]
 
 [workspace.dependencies.axum]
 version = "0.8"

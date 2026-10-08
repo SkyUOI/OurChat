@@ -14,6 +14,7 @@ pub use super::matrix_events::Entity as MatrixEvents;
 pub use super::matrix_filters::Entity as MatrixFilters;
 pub use super::matrix_one_time_keys::Entity as MatrixOneTimeKeys;
 pub use super::matrix_profiles::Entity as MatrixProfiles;
+pub use super::matrix_remote_server_keys::Entity as MatrixRemoteServerKeys;
 pub use super::matrix_room_aliases::Entity as MatrixRoomAliases;
 pub use super::matrix_room_members::Entity as MatrixRoomMembers;
 pub use super::matrix_room_state::Entity as MatrixRoomState;

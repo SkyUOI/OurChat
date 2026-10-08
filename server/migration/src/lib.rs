@@ -34,6 +34,7 @@ mod m20261008_000001_create_matrix_rooms;
 mod m20261008_000002_create_matrix_event_txns;
 mod m20261008_000003_create_matrix_phase4;
 mod m20261008_000004_create_matrix_e2ee;
+mod m20261008_000005_create_matrix_federation;
 
 pub struct Migrator;
 
@@ -66,6 +67,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20261008_000002_create_matrix_event_txns::Migration),
             Box::new(m20261008_000003_create_matrix_phase4::Migration),
             Box::new(m20261008_000004_create_matrix_e2ee::Migration),
+            Box::new(m20261008_000005_create_matrix_federation::Migration),
         ]
     }
 }

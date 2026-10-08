@@ -1,6 +1,7 @@
 pub mod client;
 pub mod config_data;
 pub mod e2ee;
+pub mod federation;
 pub mod login;
 pub mod media;
 pub mod membership;

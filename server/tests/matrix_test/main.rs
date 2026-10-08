@@ -1,6 +1,8 @@
 mod auth;
 mod basic;
 mod e2ee;
+mod fake_hs;
+mod federation;
 mod helper;
 mod media;
 mod messaging;

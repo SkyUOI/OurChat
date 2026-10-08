@@ -96,8 +96,21 @@ async fn client(State(cfg): State<Arc<SharedData>>) -> Json<ClientResponse> {
     Json(ret)
 }
 
+#[derive(Debug, Serialize, Deserialize)]
+pub struct ServerWellKnown {
+    #[serde(rename = "m.server")]
+    pub m_server: String,
+}
+
+async fn server(State(cfg): State<Arc<SharedData>>) -> Json<ServerWellKnown> {
+    Json(ServerWellKnown {
+        m_server: cfg.cfg().http_cfg.domain(),
+    })
+}
+
 pub fn configure_route() -> axum::Router<Arc<SharedData>> {
     axum::Router::new()
         .route("/matrix/support", get(support))
         .route("/matrix/client", get(client))
+        .route("/matrix/server", get(server))
 }

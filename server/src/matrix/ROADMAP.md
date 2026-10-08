@@ -91,9 +91,18 @@ Research summary (2026-10):
   `files` table and `files_storage` (media id = file key); thumbnails
   serve the original content until image resizing lands; remote media
   404s until federation.
-- [ ] **Phase 8 — Federation I**: ed25519 server signing keys,
-  `/.well-known/matrix/server`, X-Matrix request authentication, event
-  signature/hash validation, `make_join`/`send_join` v2.
+- [x] **Phase 8 — Federation I** (2026-10, inbound): key publication at
+  `GET /_matrix/key/v2/server` (self-signed ServerSigningKeys) with a
+  minimal notary at `/key/v2/query/{server}`; `/.well-known/matrix/server`;
+  X-Matrix request authentication middleware (origin key fetch + cache in
+  `matrix_remote_server_keys`, destination check, full-request-target
+  signatures); foreign-event persistence with `verify_event` (content hash
+  + signature) via `persist_foreign_event`; `make_join` (public rooms only
+  until federation invites exist, version negotiation) and `send_join` v2
+  (state + auth chain response); `GET /federation/v1/event/{id}` and
+  `/state_ids`. Server-name resolution supports test overrides, explicit
+  ports and well-known delegation (SRV pending). Outbound federation,
+  invites over federation and send transactions are phase 9.
 - [ ] **Phase 9 — Federation II**: `send` transactions (PDU/EDU), backfill,
   state endpoints, invites over federation, device-list EDUs, remote media.
 - [ ] **Phase 10 — Element X readiness**: native Sliding Sync (MSC4186),
