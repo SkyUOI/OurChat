@@ -383,6 +383,38 @@ pub enum MatrixRoomAliases {
 }
 
 #[derive(DeriveIden)]
+pub enum MatrixDeviceKeys {
+    Table,
+    UserMxid,
+    DeviceId,
+    KeysJson,
+    UploadedTs,
+}
+
+#[derive(DeriveIden)]
+pub enum MatrixOneTimeKeys {
+    Table,
+    UserMxid,
+    DeviceId,
+    KeyId,
+    KeyJson,
+    IsFallback,
+    CreatedAt,
+}
+
+#[derive(DeriveIden)]
+pub enum MatrixToDeviceMessages {
+    Table,
+    Id,
+    UserMxid,
+    DeviceId,
+    EventType,
+    Sender,
+    ContentJson,
+    CreatedAt,
+}
+
+#[derive(DeriveIden)]
 pub enum MetricsHistory {
     Table,
     Id,

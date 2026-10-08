@@ -680,11 +680,21 @@ pub async fn find_txn_event(
     room_id: &ruma::RoomId,
     txn_id: &str,
 ) -> Result<Option<String>, DbErr> {
+    find_txn_event_by_key(db, user_id, device_id, room_id.as_str(), txn_id).await
+}
+
+pub async fn find_txn_event_by_key(
+    db: &DatabaseConnection,
+    user_id: i64,
+    device_id: &str,
+    room_key: &str,
+    txn_id: &str,
+) -> Result<Option<String>, DbErr> {
     use entities::matrix_event_txns;
     let row = matrix_event_txns::Entity::find()
         .filter(matrix_event_txns::Column::UserId.eq(user_id))
         .filter(matrix_event_txns::Column::DeviceId.eq(device_id))
-        .filter(matrix_event_txns::Column::RoomId.eq(room_id.to_string()))
+        .filter(matrix_event_txns::Column::RoomId.eq(room_key))
         .filter(matrix_event_txns::Column::TxnId.eq(txn_id))
         .one(db)
         .await?;
@@ -699,13 +709,34 @@ pub async fn save_txn(
     txn_id: &str,
     event_id: &EventId,
 ) -> Result<(), DbErr> {
+    save_txn_by_key(
+        db,
+        user_id,
+        device_id,
+        room_id.as_str(),
+        txn_id,
+        Some(event_id.as_str()),
+    )
+    .await
+}
+
+/// Record a txn; `event_id` may be absent for non-event transactions
+/// (to-device messages).
+pub async fn save_txn_by_key(
+    db: &DatabaseConnection,
+    user_id: i64,
+    device_id: &str,
+    room_key: &str,
+    txn_id: &str,
+    event_id: Option<&str>,
+) -> Result<(), DbErr> {
     use entities::matrix_event_txns;
     matrix_event_txns::ActiveModel {
         user_id: Set(user_id),
         device_id: Set(device_id.to_owned()),
-        room_id: Set(room_id.to_string()),
+        room_id: Set(room_key.to_owned()),
         txn_id: Set(txn_id.to_owned()),
-        event_id: Set(event_id.to_string()),
+        event_id: Set(event_id.unwrap_or_default().to_owned()),
         created_at: Set(chrono::Utc::now().fixed_offset()),
     }
     .insert(db)

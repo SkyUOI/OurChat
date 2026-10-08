@@ -78,12 +78,19 @@ Research summary (2026-10):
 - [ ] **Phase 5 — OurChat bridge**: bidirectional projection between OurChat
   `session`s and Matrix rooms so native clients and Matrix clients share one
   conversation; E2EE models stay separate (Olm/Megolm vs OurChat room keys).
-- [ ] **Phase 6 — E2EE plumbing**: `keys/upload|query|claim`,
-  `keys/device_signing`, key backups, `sendToDevice`, to-device messages in
-  sync (server only stores and relays).
-- [ ] **Phase 7 — Media repository**: authenticated media (MSC3916)
-  `/_matrix/client/v1/media/{download,thumbnail,config}`, mxc URIs mapped
-  onto `files` + `files_storage`.
+- [x] **Phase 6 — E2EE plumbing** (2026-10): `POST /keys/upload` (device
+  keys with device-id-vs-token validation, one-time keys, fallback keys),
+  `POST /keys/query`, `POST /keys/claim` (consuming one-time keys, reusable
+  fallbacks), `PUT /sendToDevice/{type}/{txnId}` with txn dedup and
+  `*`-device fanout, to-device delivery + `device_one_time_keys_count` in
+  sync; tables `matrix_device_keys`, `matrix_one_time_keys`,
+  `matrix_to_device_messages`. Cross-signing key upload/backups deferred.
+- [x] **Phase 7 — Media repository** (2026-10): authenticated media
+  (MSC3916) at `/_matrix/client/v1/media/{download,thumbnail,config}` +
+  authenticated `POST /_matrix/media/v3/upload`, mxc URIs mapped onto the
+  `files` table and `files_storage` (media id = file key); thumbnails
+  serve the original content until image resizing lands; remote media
+  404s until federation.
 - [ ] **Phase 8 — Federation I**: ed25519 server signing keys,
   `/.well-known/matrix/server`, X-Matrix request authentication, event
   signature/hash validation, `make_join`/`send_join` v2.

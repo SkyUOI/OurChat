@@ -1,6 +1,8 @@
 mod auth;
 mod basic;
+mod e2ee;
 mod helper;
+mod media;
 mod messaging;
 mod profile_config;
 mod room_ops;

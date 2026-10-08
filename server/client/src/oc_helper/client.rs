@@ -498,6 +498,30 @@ impl TestApp {
         request.json(json).send().await
     }
 
+    /// Generic Matrix API request with a raw (non-JSON) body.
+    pub async fn matrix_api_request(
+        &self,
+        method: reqwest::Method,
+        name: impl AsRef<str>,
+        bearer: Option<&str>,
+        json: Option<&serde_json::Value>,
+        raw_body: Option<(&str, &str)>, // (body, content_type)
+    ) -> Result<reqwest::Response, reqwest::Error> {
+        let mut request = self.http_client.request(method, self.matrix_base_url(name));
+        if let Some(token) = bearer {
+            request = request.bearer_auth(token);
+        }
+        if let Some(json) = json {
+            request = request.json(json);
+        }
+        if let Some((body, content_type)) = raw_body {
+            request = request
+                .header(reqwest::header::CONTENT_TYPE, content_type)
+                .body(body.to_owned());
+        }
+        request.send().await
+    }
+
     pub async fn matrix_api_delete(
         &self,
         name: impl AsRef<str>,

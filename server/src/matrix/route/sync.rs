@@ -107,6 +107,25 @@ pub async fn sync_events(
         }
     }
 
+    // To-device messages: delivered once, then dropped.
+    let to_device =
+        super::e2ee::drain_to_device_messages(&pool.db_pool, &auth.mxid, auth.device_id.as_str())
+            .await
+            .map_err(db_error)?;
+    for json in to_device {
+        if let Ok(raw) =
+            serde_json::from_value::<ruma::serde::Raw<ruma::events::AnyToDeviceEvent>>(json)
+        {
+            response.to_device.events.push(raw);
+        }
+    }
+    // One-time key counts so clients keep their OTK pool topped up.
+    let counts =
+        super::e2ee::one_time_key_counts(&pool.db_pool, &auth.mxid, auth.device_id.as_str())
+            .await
+            .map_err(db_error)?;
+    response.device_one_time_keys_count = counts;
+
     // Global and per-room account data (including m.tag).
     let account_data = super::config_data::account_data_events(&pool.db_pool, auth.user_id)
         .await

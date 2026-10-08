@@ -84,6 +84,7 @@ pub use files::download::download;
 pub use files::{
     upload::{LocalUploadState, upload},
     upload_chunked::{cancel_upload, complete_upload, start_upload, upload_chunk},
+    upload_foundation::generate_key_name,
 };
 pub use friends::{
     accept_friend_invitation::accept_friend_invitation, add_friend::add_friend,

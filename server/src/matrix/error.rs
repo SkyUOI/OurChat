@@ -67,6 +67,11 @@ impl MatrixError {
         Self::new(StatusCode::CONFLICT, "M_UNKNOWN", msg)
     }
 
+    /// 400 with a custom errcode.
+    pub fn new_bad_request(errcode: &'static str, msg: &str) -> Self {
+        Self::new(StatusCode::BAD_REQUEST, errcode, msg)
+    }
+
     /// 413: The request body is too large.
     pub fn too_large(msg: &str) -> Self {
         Self::new(StatusCode::PAYLOAD_TOO_LARGE, "M_TOO_LARGE", msg)
