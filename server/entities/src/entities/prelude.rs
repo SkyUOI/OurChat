@@ -7,6 +7,7 @@ pub use super::friend::Entity as Friend;
 pub use super::manager_role_relation::Entity as ManagerRoleRelation;
 pub use super::matrix_access_tokens::Entity as MatrixAccessTokens;
 pub use super::matrix_devices::Entity as MatrixDevices;
+pub use super::matrix_event_txns::Entity as MatrixEventTxns;
 pub use super::matrix_events::Entity as MatrixEvents;
 pub use super::matrix_room_members::Entity as MatrixRoomMembers;
 pub use super::matrix_room_state::Entity as MatrixRoomState;

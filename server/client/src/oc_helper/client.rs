@@ -498,6 +498,19 @@ impl TestApp {
         request.json(json).send().await
     }
 
+    pub async fn matrix_api_put(
+        &self,
+        name: impl AsRef<str>,
+        bearer: Option<&str>,
+        json: &serde_json::Value,
+    ) -> Result<reqwest::Response, reqwest::Error> {
+        let mut request = self.http_client.put(self.matrix_base_url(name));
+        if let Some(token) = bearer {
+            request = request.bearer_auth(token);
+        }
+        request.json(json).send().await
+    }
+
     fn matrix_base_url(&self, name: impl AsRef<str>) -> String {
         let mut base_url = self.app_config.http_cfg.base_url();
         if let Some(host) = base_url.host()

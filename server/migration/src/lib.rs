@@ -31,6 +31,7 @@ mod m20261006_000002_create_recall_votes;
 mod m20261006_000003_create_stickers;
 mod m20261008_000000_create_matrix_auth;
 mod m20261008_000001_create_matrix_rooms;
+mod m20261008_000002_create_matrix_event_txns;
 
 pub struct Migrator;
 
@@ -60,6 +61,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20261006_000003_create_stickers::Migration),
             Box::new(m20261008_000000_create_matrix_auth::Migration),
             Box::new(m20261008_000001_create_matrix_rooms::Migration),
+            Box::new(m20261008_000002_create_matrix_event_txns::Migration),
         ]
     }
 }

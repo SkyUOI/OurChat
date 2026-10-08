@@ -9,6 +9,7 @@ pub mod friend;
 pub mod manager_role_relation;
 pub mod matrix_access_tokens;
 pub mod matrix_devices;
+pub mod matrix_event_txns;
 pub mod matrix_events;
 pub mod matrix_room_members;
 pub mod matrix_room_state;

@@ -13,7 +13,8 @@ use ruma::events::{StateEventType, TimelineEventType};
 use ruma::signatures::{hash_and_sign_event, reference_hash};
 use ruma::{EventId, OwnedEventId, OwnedRoomId, RoomVersionId, ServerName, UserId};
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, DatabaseConnection, DbErr, EntityTrait, QueryFilter, Set,
+    ActiveModelTrait, ColumnTrait, DatabaseConnection, DbErr, EntityTrait, QueryFilter, QueryOrder,
+    QuerySelect, Set,
 };
 
 use crate::matrix::error::MatrixError;
@@ -444,6 +445,211 @@ pub async fn joined_room_ids(
         .all(db)
         .await?;
     Ok(rows.into_iter().map(|r| r.room_id).collect())
+}
+
+// ---------------------------------------------------------------------------
+// Timeline queries (sync + /messages pagination)
+// ---------------------------------------------------------------------------
+
+/// An event positioned in the global stream (timeline order).
+pub struct TimelineEventRow {
+    pub stream_ordering: i64,
+    pub event_id: String,
+    pub event_json: serde_json::Value,
+}
+
+/// The current maximum global stream position; the sync token anchor.
+pub async fn max_stream_ordering(db: &DatabaseConnection) -> Result<i64, DbErr> {
+    let max = matrix_events::Entity::find()
+        .select_only()
+        .column_as(matrix_events::Column::StreamOrdering.max(), "max")
+        .into_tuple::<Option<i64>>()
+        .one(db)
+        .await?;
+    Ok(max.flatten().unwrap_or(0))
+}
+
+/// Events of a room after the given stream position, oldest first.
+pub async fn room_events_after(
+    db: &DatabaseConnection,
+    room_id: &ruma::RoomId,
+    after: i64,
+    limit: u64,
+) -> Result<Vec<TimelineEventRow>, DbErr> {
+    let mut query = MatrixEvents::find()
+        .filter(matrix_events::Column::RoomId.eq(room_id.to_string()))
+        .filter(matrix_events::Column::Rejected.eq(false))
+        .filter(matrix_events::Column::StreamOrdering.gt(after))
+        .order_by_asc(matrix_events::Column::StreamOrdering);
+    if limit > 0 {
+        query = query.limit(limit);
+    }
+    Ok(to_timeline_rows(query.all(db).await?))
+}
+
+/// The newest `limit` events of a room strictly before the given stream
+/// position, newest first (as returned by `dir=b` pagination).
+pub async fn room_events_before(
+    db: &DatabaseConnection,
+    room_id: &ruma::RoomId,
+    before: i64,
+    limit: u64,
+) -> Result<Vec<TimelineEventRow>, DbErr> {
+    let mut query = MatrixEvents::find()
+        .filter(matrix_events::Column::RoomId.eq(room_id.to_string()))
+        .filter(matrix_events::Column::Rejected.eq(false))
+        .filter(matrix_events::Column::StreamOrdering.lt(before))
+        .order_by_desc(matrix_events::Column::StreamOrdering);
+    if limit > 0 {
+        query = query.limit(limit);
+    }
+    Ok(to_timeline_rows(query.all(db).await?))
+}
+
+/// The stream position of one event in a room (0 if unknown).
+pub async fn event_stream_ordering(
+    db: &DatabaseConnection,
+    room_id: &ruma::RoomId,
+    event_id: &str,
+) -> Result<i64, DbErr> {
+    let row = MatrixEvents::find()
+        .filter(matrix_events::Column::RoomId.eq(room_id.to_string()))
+        .filter(matrix_events::Column::EventId.eq(event_id))
+        .one(db)
+        .await?;
+    Ok(row.map(|r| r.stream_ordering).unwrap_or(0))
+}
+
+fn to_timeline_rows(rows: Vec<matrix_events::Model>) -> Vec<TimelineEventRow> {
+    rows.into_iter()
+        .map(|r| TimelineEventRow {
+            stream_ordering: r.stream_ordering,
+            event_id: r.event_id,
+            event_json: r.event_json,
+        })
+        .collect()
+}
+
+/// Rooms where `user` got an invite at or after `since` (initial sync when
+/// `since` is `None` uses the current membership cache).
+pub async fn invited_room_ids(
+    db: &DatabaseConnection,
+    user_id: &UserId,
+    since: Option<i64>,
+) -> Result<Vec<String>, DbErr> {
+    match since {
+        None => {
+            let rows = MatrixRoomMembers::find()
+                .filter(matrix_room_members::Column::UserId.eq(user_id.to_string()))
+                .filter(matrix_room_members::Column::Membership.eq("invite"))
+                .all(db)
+                .await?;
+            Ok(rows.into_iter().map(|r| r.room_id).collect())
+        }
+        Some(since) => {
+            let rows = MatrixEvents::find()
+                .filter(matrix_events::Column::EventType.eq("m.room.member"))
+                .filter(matrix_events::Column::StateKey.eq(user_id.to_string()))
+                .filter(matrix_events::Column::StreamOrdering.gt(since))
+                .all(db)
+                .await?;
+            Ok(rows
+                .into_iter()
+                .filter(|r| {
+                    r.content
+                        .get("membership")
+                        .and_then(serde_json::Value::as_str)
+                        == Some("invite")
+                })
+                .map(|r| r.room_id)
+                .collect())
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Client transaction id dedup
+// ---------------------------------------------------------------------------
+
+pub async fn find_txn_event(
+    db: &DatabaseConnection,
+    user_id: i64,
+    device_id: &str,
+    room_id: &ruma::RoomId,
+    txn_id: &str,
+) -> Result<Option<String>, DbErr> {
+    use entities::matrix_event_txns;
+    let row = matrix_event_txns::Entity::find()
+        .filter(matrix_event_txns::Column::UserId.eq(user_id))
+        .filter(matrix_event_txns::Column::DeviceId.eq(device_id))
+        .filter(matrix_event_txns::Column::RoomId.eq(room_id.to_string()))
+        .filter(matrix_event_txns::Column::TxnId.eq(txn_id))
+        .one(db)
+        .await?;
+    Ok(row.map(|r| r.event_id))
+}
+
+pub async fn save_txn(
+    db: &DatabaseConnection,
+    user_id: i64,
+    device_id: &str,
+    room_id: &ruma::RoomId,
+    txn_id: &str,
+    event_id: &EventId,
+) -> Result<(), DbErr> {
+    use entities::matrix_event_txns;
+    matrix_event_txns::ActiveModel {
+        user_id: Set(user_id),
+        device_id: Set(device_id.to_owned()),
+        room_id: Set(room_id.to_string()),
+        txn_id: Set(txn_id.to_owned()),
+        event_id: Set(event_id.to_string()),
+        created_at: Set(chrono::Utc::now().fixed_offset()),
+    }
+    .insert(db)
+    .await?;
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Power levels (authorization)
+// ---------------------------------------------------------------------------
+
+/// The current m.room.power_levels content of a room, if any.
+pub async fn power_levels_content(
+    db: &DatabaseConnection,
+    room_id: &ruma::RoomId,
+) -> Result<Option<serde_json::Value>, DbErr> {
+    let row = MatrixEvents::find()
+        .filter(matrix_events::Column::RoomId.eq(room_id.to_string()))
+        .filter(matrix_events::Column::EventType.eq("m.room.power_levels"))
+        .filter(matrix_events::Column::StateKey.eq(""))
+        .order_by_desc(matrix_events::Column::StreamOrdering)
+        .one(db)
+        .await?;
+    Ok(row.map(|r| r.content))
+}
+
+/// Effective power level of a user given the room's power levels content.
+pub fn effective_power_level(power_levels: Option<&serde_json::Value>, user: &UserId) -> i64 {
+    let Some(pl) = power_levels else { return 0 };
+    let default = pl
+        .get("users_default")
+        .and_then(serde_json::Value::as_i64)
+        .unwrap_or(0);
+    pl.get("users")
+        .and_then(|u| u.get(user.as_str()))
+        .and_then(serde_json::Value::as_i64)
+        .unwrap_or(default)
+}
+
+/// Required power level for an action ("invite", "kick", "ban", …); the
+/// invite default is 0 since room version 11.
+pub fn required_power_level(power_levels: Option<&serde_json::Value>, action: &str) -> i64 {
+    power_levels
+        .and_then(|pl| pl.get(action))
+        .and_then(serde_json::Value::as_i64)
+        .unwrap_or(0)
 }
 
 fn canonical_to_json(value: &CanonicalJsonObject) -> serde_json::Value {

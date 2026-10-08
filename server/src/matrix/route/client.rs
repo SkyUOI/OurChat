@@ -25,6 +25,9 @@ pub fn configure_route() -> axum::Router<MatrixState> {
             "/v3",
             super::login::configure_route()
                 .merge(super::session::configure_route())
-                .merge(super::rooms::configure_route()),
+                .merge(super::rooms::configure_route())
+                .merge(super::membership::configure_route())
+                .merge(super::message::configure_route())
+                .merge(super::sync::configure_route()),
         )
 }

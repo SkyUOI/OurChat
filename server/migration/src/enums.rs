@@ -329,6 +329,17 @@ pub enum MatrixRoomMembers {
 }
 
 #[derive(DeriveIden)]
+pub enum MatrixEventTxns {
+    Table,
+    UserId,
+    DeviceId,
+    RoomId,
+    TxnId,
+    EventId,
+    CreatedAt,
+}
+
+#[derive(DeriveIden)]
 pub enum MetricsHistory {
     Table,
     Id,

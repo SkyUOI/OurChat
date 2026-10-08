@@ -58,10 +58,14 @@ Research summary (2026-10):
   (`matrix/ruma_wrapper.rs`); tests in `server/tests/matrix_test/rooms.rs`.
   Deferred into later phases: `matrix_state_snapshots` + full state-res (join
   paths in phase 4, federation in phase 8) and room v12.
-- [ ] **Phase 3 — Messaging**: classic `GET /v3/sync` (global stream
-  position tokens), `PUT /v3/rooms/{id}/send/{type}/{txnId}` with txn
-  idempotency, `GET /v3/messages` pagination, state endpoints.
-- [ ] **Phase 4 — Full room ops**: invite/kick/ban/leave/forget, room
+- [x] **Phase 3 — Messaging** (2026-10): `GET /v3/sync` (initial +
+  incremental with `s{stream}` tokens, long-polling, join and invite
+  sections with stripped state), `PUT /v3/rooms/{id}/send/{type}/{txnId}`
+  with txn idempotency (`matrix_event_txns`), `GET /v3/rooms/{id}/messages`
+  pagination (`t{stream}` tokens), plus the invite/join/leave membership
+  trio with power-level checks (pulled forward from phase 4 so two clients
+  can message end-to-end); tests in `server/tests/matrix_test/messaging.rs`.
+- [ ] **Phase 4 — Full room ops**: kick/ban/unban/forget, room
   aliases, directory, tags, account data, filters, profile endpoints.
 - [ ] **Phase 5 — OurChat bridge**: bidirectional projection between OurChat
   `session`s and Matrix rooms so native clients and Matrix clients share one
