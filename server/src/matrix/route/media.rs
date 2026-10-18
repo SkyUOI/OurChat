@@ -109,9 +109,36 @@ async fn load_media(
     domain: &str,
 ) -> Result<(Bytes, Option<String>), MatrixError> {
     if server_name.as_str() != domain {
-        return Err(MatrixError::not_found(
-            "Remote media requires federation support",
-        ));
+        let our_name = ruma::ServerName::parse(domain)
+            .map_err(|e| MatrixError::unknown(format!("invalid server name: {e}")))?;
+        let response = crate::matrix::federation::outbound::signed_request(
+            &our_name,
+            server_name,
+            "GET",
+            &format!(
+                "/_matrix/federation/v1/media/download/{}/{}",
+                server_name, media_id
+            ),
+            None,
+        )
+        .await
+        .map_err(|e| {
+            tracing::warn!("remote media fetch failed: {e}");
+            MatrixError::not_found("Media not found")
+        })?;
+        if !response.status().is_success() {
+            return Err(MatrixError::not_found("Media not found"));
+        }
+        let content_type = response
+            .headers()
+            .get(http::header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_owned);
+        let bytes = response
+            .bytes()
+            .await
+            .map_err(|e| MatrixError::unknown(format!("media read failed: {e}")))?;
+        return Ok((bytes, content_type));
     }
     let row = Files::find()
         .filter(FilesColumn::Key.eq(media_id))

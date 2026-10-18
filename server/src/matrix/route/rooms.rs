@@ -271,7 +271,7 @@ pub async fn create_room(
         if request.is_direct {
             member_content.is_direct = Some(true);
         }
-        event::create_state_event(
+        let event_id = event::create_state_event(
             &pool.db_pool,
             &room,
             creator,
@@ -281,6 +281,16 @@ pub async fn create_room(
             &server_name,
         )
         .await?;
+        if invitee.server_name() != server_name {
+            super::membership::deliver_remote_invite(
+                &pool.db_pool,
+                &server_name,
+                &room,
+                &event_id,
+                invitee,
+            )
+            .await?;
+        }
     }
 
     Ok(RumaResponse(create_room::v3::Response::new(room_id)))

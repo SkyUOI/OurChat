@@ -269,7 +269,9 @@ pub async fn persist_foreign_event(
     room: &RoomContext,
     origin: &ServerName,
     pdu: CanonicalJsonObject,
-    origin_keys: &ruma::signatures::PublicKeyMap,
+    // None skips cryptographic verification (already verified by the caller
+    // or trusted from an authenticated response).
+    origin_keys: Option<&ruma::signatures::PublicKeyMap>,
 ) -> Result<OwnedEventId, MatrixError> {
     let rules = room.room_version.rules().ok_or_else(|| {
         MatrixError::unknown(format!("unsupported room version {}", room.room_version))
@@ -309,10 +311,12 @@ pub async fn persist_foreign_event(
         .unwrap_or_else(|| chrono::Utc::now().timestamp_millis());
 
     // Full cryptographic validation: content hash + origin signature.
-    ruma::signatures::verify_event(origin_keys, &pdu, &rules).map_err(|e| {
-        tracing::warn!("federation event verification failed: {e:?}");
-        MatrixError::forbidden("Event failed signature or hash verification")
-    })?;
+    if let Some(origin_keys) = origin_keys {
+        ruma::signatures::verify_event(origin_keys, &pdu, &rules).map_err(|e| {
+            tracing::warn!("federation event verification failed: {e:?}");
+            MatrixError::forbidden("Event failed signature or hash verification")
+        })?;
+    }
 
     let event_id_str = format!(
         "${}",
@@ -418,6 +422,62 @@ fn auth_event_ids_of_json(event_json: &serde_json::Value) -> Vec<String> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+/// Push a freshly persisted local event to the remote servers that have
+/// joined members in the room (no-op when everyone is local).
+pub async fn deliver_to_federation(
+    db: &DatabaseConnection,
+    our_name: &ServerName,
+    room_id: &ruma::RoomId,
+    event_id: &EventId,
+) {
+    let Ok(Some(row)) = MatrixEvents::find()
+        .filter(matrix_events::Column::RoomId.eq(room_id.to_string()))
+        .filter(matrix_events::Column::EventId.eq(event_id.to_string()))
+        .one(db)
+        .await
+    else {
+        return;
+    };
+    crate::matrix::federation::outbound::deliver_event_to_remotes(
+        db,
+        our_name,
+        room_id,
+        &row.event_json,
+    )
+    .await;
+}
+
+/// Best-effort resolution of a local MXID to the numeric OurChat user id.
+pub async fn local_user_id_of(db: &DatabaseConnection, mxid: &UserId) -> Result<i64, DbErr> {
+    let localpart = mxid.localpart().to_owned();
+    let Some(ocid) =
+        crate::matrix::defines::unescape_localpart(&localpart).or_else(|| Some(localpart.clone()))
+    else {
+        return Ok(0);
+    };
+    let fallback: Option<entities::user::Model> =
+        crate::db::matrix::get_user_by_ocid_ignoring_case(db, &ocid)
+            .await
+            .unwrap_or_default();
+    let user = crate::db::matrix::get_user_by_ocid(db, &ocid)
+        .await?
+        .or(fallback);
+    Ok(user.map_or(0, |u| u.id))
+}
+
+/// Whether the room has a locally-known m.room.create event (false for
+/// stub rooms created by inbound invites).
+pub async fn room_has_local_create(db: &DatabaseConnection, room_id: &ruma::RoomId) -> bool {
+    current_state_events(db, room_id)
+        .await
+        .map(|state| {
+            state
+                .iter()
+                .any(|e| e.event_type == "m.room.create" && e.state_key.as_deref() == Some(""))
+        })
+        .unwrap_or(false)
 }
 
 /// The room's current join rule value, e.g. "public" / "invite".

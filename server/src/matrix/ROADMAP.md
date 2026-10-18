@@ -103,8 +103,21 @@ Research summary (2026-10):
   `/state_ids`. Server-name resolution supports test overrides, explicit
   ports and well-known delegation (SRV pending). Outbound federation,
   invites over federation and send transactions are phase 9.
-- [ ] **Phase 9 — Federation II**: `send` transactions (PDU/EDU), backfill,
-  state endpoints, invites over federation, device-list EDUs, remote media.
+- [x] **Phase 9 — Federation II** (2026-10, two-way): outbound federation
+  client (`federation/outbound.rs`, X-Matrix-signed requests +
+  send_transaction); inbound `PUT /federation/v1/send/{txnId}` (PDUs for
+  known rooms verified and persisted, EDUs accepted-and-ignored, txn
+  dedup); local events delivered to the remote servers of joined members
+  (messages and membership changes; fire-and-forget, retry queue pending);
+  invites both ways — outbound invites to remote users go through v2
+  invite (client API and createRoom now accept remote invitees) and
+  inbound v2 invites are verified, countersigned and queued for the
+  local user's sync; joining remote rooms from the client API
+  (make_join -> sign -> send_join, remote state persisted; stub rooms
+  from invites are recognized); remote media proxied over federation.
+  Backfill, state_full, device-list EDUs and the outbound retry queue
+  remain; tested against an extended in-process fake homeserver
+  (38 tests).
 - [ ] **Phase 10 — Element X readiness**: native Sliding Sync (MSC4186),
   push rules/pushers, receipts, presence, typing.
 - [ ] **Continuous**: Complement CI job; keep `just check` green.

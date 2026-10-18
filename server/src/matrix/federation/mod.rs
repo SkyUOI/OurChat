@@ -1,6 +1,7 @@
 //! Inbound federation: X-Matrix request authentication.
 
 pub mod keys;
+pub mod outbound;
 pub mod resolve;
 
 use axum::extract::{Request, State};

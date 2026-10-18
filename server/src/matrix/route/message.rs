@@ -78,6 +78,9 @@ pub async fn send_message_event(
     .await
     .map_err(db_error)?;
 
+    // Push the event to remote homeservers with members in this room.
+    event::deliver_to_federation(&pool.db_pool, &server_name, &request.room_id, &event_id).await;
+
     Ok(RumaResponse(send_message_event::v3::Response::new(
         event_id,
     )))
