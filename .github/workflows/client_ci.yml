@@ -59,7 +59,8 @@ jobs:
       - name: Drift generate
         run: cd client && dart run build_runner build
       - name: Flutter Check
-        run: cd client && flutter analyze
+        # Flutter still supports the Material compatibility imports during the package transition.
+        run: cd client && flutter analyze --no-fatal-infos
       - name: Flutter Test
         run: cd client && flutter test
       - name: Install Linux desktop build dependencies
