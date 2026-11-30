@@ -68,13 +68,6 @@ class Instances extends _$Instances {
   }
 
   OurChatInstance? get(AccountKey key) => state[key];
-
-  /// The instance for the currently active account, if any.
-  OurChatInstance? get active {
-    final key = ref.read(activeAccountProvider);
-    if (key == null) return null;
-    return state[key];
-  }
 }
 
 /// The account the UI is currently focused on. Phase 1 keeps a single active

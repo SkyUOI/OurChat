@@ -1,24 +1,35 @@
-#!/bin/python
+"""Compile the debug and release SQLite workers for Flutter Web."""
 
-import os, shutil
-import basic
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
 
-os.chdir("client")
-os.remove("drift_worker.js")
-os.remove("drift_worker.min.js")
+CLIENT = Path(__file__).resolve().parents[1] / "client"
 
-# Debug build
-shutil.rmtree("build/web", ignore_errors=True)
-basic.msg_system(
-    "dart run build_runner build --delete-conflicting-outputs -o web:build/web/"
-)
-shutil.copyfile("build/web/drift_worker.dart.js", "web/drift_worker.js")
-shutil.rmtree("build/web", ignore_errors=True)
 
-# Release build
-shutil.rmtree("build/web", ignore_errors=True)
-basic.msg_system(
-    "dart run build_runner build --release --delete-conflicting-outputs -o web:build/web/"
-)
-shutil.copyfile("build/web/drift_worker.dart.js", "web/drift_worker.min.js")
-shutil.rmtree("build/web", ignore_errors=True)
+def main() -> None:
+    with tempfile.TemporaryDirectory(prefix="ourchat-drift-worker-") as directory:
+        builds = (("drift_worker.js", "-O1"), ("drift_worker.min.js", "-O4"))
+        for output, optimization in builds:
+            subprocess.run(
+                [
+                    "dart",
+                    "compile",
+                    "js",
+                    optimization,
+                    "--no-source-maps",
+                    "web/drift_worker.dart",
+                    "-o",
+                    str(Path(directory) / output),
+                ],
+                cwd=CLIENT,
+                check=True,
+            )
+
+        for output, _ in builds:
+            shutil.copyfile(Path(directory) / output, CLIENT / "web" / output)
+
+
+if __name__ == "__main__":
+    main()

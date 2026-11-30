@@ -153,7 +153,7 @@ void showOurChatMessage(String message) {
 
 Future safeRequest(
   Function func,
-  var args,
+  dynamic args,
   Function onError, {
   bool rethrowError = false,
 }) async {

@@ -7,6 +7,7 @@ analyzer:
     use_super_parameters: ignore
   exclude:
     - build/**
+    - lib/service/**
     - android/**
     - ios/**
     - web/**

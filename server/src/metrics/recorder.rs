@@ -194,7 +194,7 @@ pub struct OurChatRecorder {
     storage: Arc<RwLock<MetricsStorage>>,
 
     /// System metrics collector (still needed for sysinfo)
-    system: Arc<RwLock<System>>,
+    system: Arc<RwLock<Option<System>>>,
 
     /// Server start time for uptime calculation
     start_time: Instant,
@@ -209,7 +209,11 @@ pub struct OurChatRecorder {
 impl OurChatRecorder {
     /// Create a new recorder with a shutdown sender for task registration
     pub fn new(shutdown_sdr: ShutdownSdr) -> Self {
-        let system = System::new_all();
+        let system = System::new()
+            .inspect_err(|error| {
+                tracing::warn!(%error, "System metrics are unavailable");
+            })
+            .ok();
         let tokio_metrics = Arc::new(TokioMutex::new(LatestTokioMetrics::default()));
 
         Self {
@@ -268,8 +272,12 @@ impl OurChatRecorder {
 
     /// Update system metrics (CPU, memory, disk usage)
     pub fn update_system_metrics(&self) {
-        let mut sys = self.system.write();
-        sys.refresh_all();
+        let mut system = self.system.write();
+        let Some(sys) = system.as_mut() else {
+            return;
+        };
+        sys.refresh_cpu_usage();
+        sys.refresh_memory();
 
         let cpu_usage = sys.global_cpu_usage();
         let total_memory = sys.total_memory();

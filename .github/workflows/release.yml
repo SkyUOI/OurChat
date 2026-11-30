@@ -120,7 +120,6 @@ jobs:
       - name: Install requests
         run: |
           sudo apt update
-          sudo apt install -y libayatana-appindicator3-dev
           pip install requests
       - name: About code generate
         run: python script/generate_about_code.py --afdian_userid ${{ secrets.AFDIAN_USERID }} --afdian_token ${{ secrets.AFDIAN_TOKEN }} --version ${{ github.ref_name }} --commit_sha ${{ github.sha }} --enable_version_check
@@ -139,7 +138,7 @@ jobs:
       - name: Drift generate
         run: cd client && dart run build_runner build
       - name: Install packages
-        run: sudo apt install -y libgtk-3-dev
+        run: sudo apt install -y libgtk-3-dev libx11-dev libxi-dev
       - name: Build Release
         run: cd client && flutter build linux
       - name: Compress

@@ -57,9 +57,6 @@ class AuthNotifier extends _$AuthNotifier {
     return AuthState();
   }
 
-  /// The currently loaded RSA private key (DER PKCS#1), or null if none.
-  Uint8List? get privateKey => _privateKey;
-
   /// Login with an email or OCID and a password.
   ///
   /// [server] overrides the target server (defaults to the active

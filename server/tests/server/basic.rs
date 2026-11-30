@@ -153,7 +153,7 @@ async fn get_preset_user_status() {
         .into_inner();
     let statuses: Vec<String> = statuses.contents;
     assert_eq!(statuses.len(), 2);
-    assert!(statuses.contains(&"I am good".to_string()));
-    assert!(statuses.contains(&"I am bad".to_string()));
+    assert!(statuses.iter().any(|status| status == "I am good"));
+    assert!(statuses.iter().any(|status| status == "I am bad"));
     app.async_drop().await;
 }

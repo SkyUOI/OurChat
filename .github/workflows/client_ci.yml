@@ -62,6 +62,8 @@ jobs:
         run: cd client && flutter analyze
       - name: Flutter Test
         run: cd client && flutter test
+      - name: Install Linux desktop build dependencies
+        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libx11-dev libxi-dev
       - name: Flutter Integration Test
         uses: coactions/setup-xvfb@v1
         with:

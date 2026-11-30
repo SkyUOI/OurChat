@@ -19,6 +19,7 @@ import 'package:ourchat/core/log.dart';
 import 'package:ourchat/core/notification_service.dart';
 import 'package:ourchat/core/platform.dart';
 import 'package:ourchat/core/secret_store.dart';
+import 'package:ourchat/core/tray.dart';
 import 'package:ourchat/home.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 // Conditionally import desktop-specific packages only when not on web
@@ -26,8 +27,6 @@ import 'package:flutter_single_instance/flutter_single_instance.dart'
     if (dart.library.html) 'package:ourchat/core/stubs/flutter_single_instance.dart';
 import 'package:window_manager/window_manager.dart'
     if (dart.library.html) 'package:ourchat/core/stubs/window_manager_stub.dart';
-import 'package:tray_manager/tray_manager.dart'
-    if (dart.library.html) 'package:ourchat/core/stubs/tray_manager_stub.dart';
 
 import 'dart:core';
 import 'dart:async';
@@ -105,24 +104,12 @@ Timer? flashTrayTimer;
 bool trayStatus = true, isFlashing = false;
 // true means icon is normal, false means icon is empty
 
+final _desktopTray = DesktopTray();
+
 void changeTrayIcon() {
   if (isDesktopPlatform) {
-    if (trayStatus) {
-      trayManager
-          .setIcon(
-            isWindowsOS ? "assets/images/empty.ico" : "assets/images/empty.png",
-          )
-          .catchError((_) {});
-    } else {
-      trayManager
-          .setIcon(
-            isWindowsOS
-                ? "assets/images/logo_without_text.ico"
-                : "assets/images/logo_without_text.png",
-          )
-          .catchError((_) {});
-    }
     trayStatus = !trayStatus;
+    _desktopTray.setIcon(visible: trayStatus);
   }
 }
 
@@ -147,13 +134,7 @@ void stopFlashTray() {
     flashTrayTimer?.cancel();
     flashTrayTimer = null;
     trayStatus = true;
-    trayManager
-        .setIcon(
-          isWindowsOS
-              ? "assets/images/logo_without_text.ico"
-              : "assets/images/logo_without_text.png",
-        )
-        .catchError((_) {});
+    _desktopTray.setIcon(visible: true);
     isFlashing = false;
   }
 }
@@ -310,7 +291,7 @@ class MainApp extends ConsumerStatefulWidget {
 }
 
 class _MainAppState extends ConsumerState<MainApp>
-    with WindowListener, TrayListener, WidgetsBindingObserver {
+    with WindowListener, WidgetsBindingObserver {
   bool inited = false;
 
   @override
@@ -320,15 +301,7 @@ class _MainAppState extends ConsumerState<MainApp>
     if (isDesktopPlatform) {
       windowManager.addListener(this);
       windowManager.setPreventClose(true);
-      trayManager.addListener(this);
-      trayManager
-          .setIcon(
-            isWindowsOS
-                ? "assets/images/logo_without_text.ico"
-                : "assets/images/logo_without_text.png",
-          )
-          .catchError((_) {});
-      trayManager.setToolTip("OurChat").catchError((_) {});
+      _desktopTray.initialize(_showWindow);
     }
     // Initialize system notifications (browser Notification API on web,
     // plugin-based on desktop/mobile). Tapping a notification brings the
@@ -347,9 +320,10 @@ class _MainAppState extends ConsumerState<MainApp>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    if (!kIsWeb) {
+    if (isDesktopPlatform) {
       windowManager.removeListener(this);
-      trayManager.removeListener(this);
+      stopFlashTray();
+      _desktopTray.dispose();
     }
     super.dispose();
   }
@@ -377,17 +351,13 @@ class _MainAppState extends ConsumerState<MainApp>
                       : ScreenMode.mobile,
                 ); // Determine desktop/mobile by aspect ratio
             if (!inited) {
-              if (!kIsWeb) {
-                trayManager
-                    .setContextMenu(
-                      Menu(
-                        items: [
-                          MenuItem(key: "show", label: l10n.show("")),
-                          MenuItem(key: "exit", label: l10n.exit),
-                        ],
-                      ),
-                    )
-                    .catchError((_) {});
+              if (isDesktopPlatform) {
+                _desktopTray.setMenu(
+                  showLabel: l10n.show(""),
+                  exitLabel: l10n.exit,
+                  onShow: _showWindow,
+                  onExit: () => unawaited(_exitApp()),
+                );
               }
 
               inited = true;
@@ -485,32 +455,13 @@ class _MainAppState extends ConsumerState<MainApp>
   Future<void> _exitApp() async {
     stopFlashTray();
     await ref.read(ourChatNotificationServiceProvider).cancelAll();
-    trayManager.destroy().catchError((_) {});
+    _desktopTray.dispose();
     windowManager.destroy();
   }
 
-  @override
-  void onTrayIconRightMouseDown() {
-    trayManager.popUpContextMenu().catchError((_) {});
-    super.onTrayIconRightMouseDown();
-  }
-
-  @override
-  void onTrayMenuItemClick(MenuItem menuItem) {
-    if (menuItem.key == "show") {
-      windowManager.show();
-      stopFlashTray();
-    } else if (menuItem.key == "exit") {
-      _exitApp();
-    }
-    super.onTrayMenuItemClick(menuItem);
-  }
-
-  @override
-  void onTrayIconMouseDown() {
-    windowManager.show();
+  void _showWindow() {
+    unawaited(windowManager.show());
     stopFlashTray();
-    super.onTrayIconMouseDown();
   }
 }
 
