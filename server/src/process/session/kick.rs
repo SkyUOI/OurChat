@@ -89,5 +89,9 @@ async fn kick_user_impl(
         }
     }
 
+    if has_admin_permission {
+        crate::process::record_audit(&server.db, id, "removeSessionMember", Some(*target_user_id))
+            .await;
+    }
     Ok(KickUserResponse {})
 }

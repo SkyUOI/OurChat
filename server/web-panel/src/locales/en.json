@@ -33,12 +33,12 @@
   "realtime": "Realtime",
   "last24Hours": "Last 24 Hours",
   "adminLogin": "Admin Login",
-  "usernamePlaceholder": "Please enter username",
+  "usernamePlaceholder": "Enter email or OCID",
   "passwordPlaceholder": "Please enter password",
   "login": "Login",
   "rememberMe": "Remember me",
   "forgotPassword": "Forgot password",
-  "usernameRequired": "Username is required",
+  "usernameRequired": "Email or OCID is required",
   "passwordRequired": "Password is required",
   "loginSuccess": "Login successful",
   "loginFailed": "Login failed, please check your credentials",
@@ -306,5 +306,46 @@
   "announcementTitlePlaceholder": "Enter announcement title",
   "announcementContentPlaceholder": "Enter announcement content",
   "publish": "Publish",
-  "announcementPublished": "Announcement published successfully"
+  "announcementPublished": "Announcement published successfully",
+  "panelOperations": {
+    "toggleNavigation": "Toggle navigation",
+    "usersError": "Unable to load users. Check permissions and the search filters.",
+    "sessionsError": "Unable to load conversations. Check permissions and the search filters.",
+    "batchConfirm": {
+      "ban": "Ban {count} selected users?",
+      "unban": "Unban {count} selected users?",
+      "delete": "Permanently delete the {count} selected items?"
+    },
+    "batchResult": "{succeeded} succeeded, {failed} failed.",
+    "health": {
+      "healthy": "Healthy",
+      "unavailable": "Unavailable",
+      "maintenance": "Maintenance"
+    },
+    "enterMaintenance": "Enter maintenance",
+    "exitMaintenance": "Exit maintenance",
+    "confirmEnter": "Pause regular requests until maintenance ends?",
+    "confirmExit": "Resume regular requests?",
+    "statusError": "Unable to check service health. Verify your permissions and connection.",
+    "changeError": "Unable to change maintenance mode.",
+    "auditTitle": "Management audit",
+    "auditDescription": "Recent successful management actions recorded by this server.",
+    "auditError": "Unable to load management audit events.",
+    "auditEmpty": "No matching management events.",
+    "auditAction": "Action",
+    "actor": "Actor ID",
+    "target": "Target ID",
+    "actions": {
+      "deleteSession": "Delete conversation",
+      "removeSessionMember": "Remove conversation member",
+      "banUser": "Ban user",
+      "unbanUser": "Unban user",
+      "deleteAccount": "Delete account",
+      "assignRole": "Assign server role",
+      "removeRole": "Remove server role",
+      "publishAnnouncement": "Publish announcement",
+      "setConfig": "Update configuration",
+      "setServerStatus": "Change maintenance mode"
+    }
+  }
 }

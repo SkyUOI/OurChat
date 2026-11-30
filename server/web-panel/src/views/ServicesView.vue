@@ -13,83 +13,106 @@
         </el-button>
       </div>
 
-      <el-table :data="services" class="service-table" stripe v-loading="loading">
+      <el-alert v-if="error" :title="error" type="error" :closable="false" class="mb-4" />
+      <el-table :data="services" stripe v-loading="loading">
         <el-table-column prop="name" :label="$t('serviceName')" />
-        <el-table-column prop="status" :label="$t('status')" width="120">
-          <template #default="scope">
-            <el-tag :type="scope.row.status === 'running' ? 'success' : 'danger'">
-              {{ $t(scope.row.status) }}
+        <el-table-column :label="$t('status')" width="180">
+          <template #default="{ row }">
+            <el-tag
+              :type="
+                row.state === 'healthy'
+                  ? 'success'
+                  : row.state === 'maintenance'
+                    ? 'warning'
+                    : 'danger'
+              "
+            >
+              {{ $t(`panelOperations.health.${row.state}`) }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="uptime" :label="$t('uptime')" />
-        <el-table-column :label="$t('actions')" width="200">
-          <template #default="scope">
-            <el-button
-              size="small"
-              v-if="scope.row.status === 'running'"
-              @click="restartService(scope.row)"
-            >
-              {{ $t('restart') }}
-            </el-button>
-            <el-button size="small" type="success" v-else @click="startService(scope.row)">
-              {{ $t('start') }}
-            </el-button>
-            <el-button size="small" type="danger" @click="stopService(scope.row)">
-              {{ $t('stop') }}
-            </el-button>
-          </template>
-        </el-table-column>
       </el-table>
+      <el-button v-if="status && !error" class="mt-4" :loading="saving" @click="toggleMaintenance">
+        {{
+          $t(
+            status.maintaining
+              ? 'panelOperations.exitMaintenance'
+              : 'panelOperations.enterMaintenance',
+          )
+        }}
+      </el-button>
     </el-card>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { Refresh } from '@element-plus/icons-vue'
-import { ElMessage } from 'element-plus'
+import { ElMessageBox } from 'element-plus'
 import { useI18n } from 'vue-i18n'
+import { ServerStatus } from '@/api/service/server_manage/set_server_status/v1/set_server_status'
+import type { GetPanelStatusResponse } from '@/api/service/server_manage/operations/v1/operations'
+import { useGrpcStore } from '@/stores/grpc'
 
 const { t } = useI18n()
+const grpc = useGrpcStore()
 const loading = ref(false)
-
-const services = ref([
-  { name: 'OurChat Server', status: 'running', uptime: '5d 12h' },
-  { name: 'PostgreSQL', status: 'running', uptime: '5d 12h' },
-  { name: 'RabbitMQ', status: 'running', uptime: '5d 12h' },
-])
-
-interface ServiceInfo {
-  name: string
-  status: string
-  uptime: string
-}
-
-const refreshServices = async () => {
-  loading.value = true
-  // Simulate API call
-  setTimeout(() => {
-    loading.value = false
-    ElMessage.success(t('refreshSuccess'))
-  }, 1000)
-}
-
-const restartService = (service: ServiceInfo) => {
-  ElMessage.info(`${t('restarting')} ${service.name}...`)
-}
-
-const startService = (service: ServiceInfo) => {
-  ElMessage.info(`${t('starting')} ${service.name}...`)
-}
-
-const stopService = (service: ServiceInfo) => {
-  ElMessage.info(`${t('stopping')} ${service.name}...`)
-}
-
-onMounted(() => {
-  refreshServices()
+const saving = ref(false)
+const error = ref('')
+const status = ref<GetPanelStatusResponse>()
+const services = computed(() => {
+  const value = status.value
+  if (!value) return []
+  return [
+    { name: 'OurChat', state: value.maintaining ? 'maintenance' : 'healthy' },
+    { name: 'PostgreSQL', state: value.postgresqlHealthy ? 'healthy' : 'unavailable' },
+    { name: 'Redis', state: value.redisHealthy ? 'healthy' : 'unavailable' },
+    { name: 'RabbitMQ', state: value.rabbitmqHealthy ? 'healthy' : 'unavailable' },
+  ]
 })
+
+async function refreshServices() {
+  if (loading.value) return
+  loading.value = true
+  error.value = ''
+  try {
+    status.value = (await grpc.serverManageConn.getPanelStatus({})).response
+  } catch {
+    status.value = undefined
+    error.value = t('panelOperations.statusError')
+  } finally {
+    loading.value = false
+  }
+}
+
+async function toggleMaintenance() {
+  if (!status.value || saving.value) return
+  const maintaining = status.value.maintaining
+  try {
+    await ElMessageBox.confirm(
+      t(maintaining ? 'panelOperations.confirmExit' : 'panelOperations.confirmEnter'),
+      t('serviceStatus'),
+      { type: 'warning' },
+    )
+  } catch {
+    return
+  }
+
+  saving.value = true
+  try {
+    await grpc.serverManageConn.setServerStatus({
+      serverStatus: maintaining ? ServerStatus.NORMAL : ServerStatus.MAINTAINING,
+      reason: '',
+    })
+    await refreshServices()
+  } catch {
+    error.value = t('panelOperations.changeError')
+  } finally {
+    saving.value = false
+  }
+}
+
+onMounted(refreshServices)
 </script>
 
 <style scoped>

@@ -1,0 +1,32 @@
+syntax = "proto3";
+
+package service.server_manage.operations.v1;
+
+import "google/protobuf/timestamp.proto";
+
+message GetPanelStatusRequest {}
+
+message GetPanelStatusResponse {
+  bool maintaining = 1;
+  bool postgresql_healthy = 2;
+  bool redis_healthy = 3;
+  bool rabbitmq_healthy = 4;
+}
+
+message AuditEvent {
+  google.protobuf.Timestamp occurred_at = 1;
+  uint64 actor_id = 2;
+  string action = 3;
+  optional uint64 target_id = 4;
+}
+
+message ListAuditEventsRequest {
+  uint32 page = 1;
+  uint32 page_size = 2;
+  optional string action = 3;
+}
+
+message ListAuditEventsResponse {
+  repeated AuditEvent events = 1;
+  uint32 total_count = 2;
+}

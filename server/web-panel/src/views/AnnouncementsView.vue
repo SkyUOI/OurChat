@@ -68,6 +68,7 @@
 <script setup lang="ts">
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
+import { readSession } from '@/stores/session'
 import { useGrpcStore } from '@/stores/grpc'
 import { FetchMsgsRequest } from '@/api/service/ourchat/msg_delivery/v1/msg_delivery'
 import { Timestamp } from '@/api/google/protobuf/timestamp'
@@ -145,7 +146,7 @@ const publishAnnouncement = async () => {
       announcement: {
         title: announcementForm.title,
         content: announcementForm.content,
-        publisherId: BigInt(localStorage.getItem('userId') || '0'),
+        publisherId: BigInt(readSession('userId') || '0'),
       },
     }
     await grpcStore.serverManageConn.publishAnnouncement(request as never)

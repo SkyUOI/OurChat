@@ -163,6 +163,8 @@ const historicalData = ref<MetricDataPoint[]>([])
 let refreshInterval: ReturnType<typeof setInterval> | null = null
 
 const grpcStore = useGrpcStore()
+let metricsRequest = 0
+let historicalRequest = 0
 
 const formatUptime = (seconds: number): string => {
   const days = Math.floor(seconds / 86400)
@@ -355,6 +357,7 @@ const memoryChartOption = computed(() => ({
 }))
 
 const fetchMetrics = async () => {
+  const request = ++metricsRequest
   try {
     loading.value = true
     connectionStatus.value = null
@@ -364,21 +367,23 @@ const fetchMetrics = async () => {
       includeTokioMetrics: false,
     })
 
+    if (request !== metricsRequest) return
     const receivedMetrics = response.response.metrics
-    if (receivedMetrics) {
-      Object.assign(metrics, receivedMetrics)
-      connectionStatus.value = 'success'
-    }
+    if (!receivedMetrics) throw new Error('Missing monitoring metrics')
+    Object.assign(metrics, receivedMetrics)
+    connectionStatus.value = 'success'
   } catch (error: unknown) {
+    if (request !== metricsRequest) return
     console.error('gRPC error:', error)
     connectionStatus.value = 'failed'
     ElMessage.error(t('fetchMetricsFailed'))
   } finally {
-    loading.value = false
+    if (request === metricsRequest) loading.value = false
   }
 }
 
 const fetchHistoricalMetrics = async () => {
+  const request = ++historicalRequest
   try {
     const now = Date.now()
     const endTime = Timestamp.fromDate(new Date(now))
@@ -392,9 +397,13 @@ const fetchHistoricalMetrics = async () => {
       interval,
     })
 
-    historicalData.value = response.response.dataPoints
+    if (request === historicalRequest) {
+      historicalData.value = response.response.dataPoints
+    }
   } catch (error: unknown) {
-    console.error('Failed to fetch historical metrics:', error)
+    if (request === historicalRequest) {
+      console.error('Failed to fetch historical metrics:', error)
+    }
   }
 }
 
@@ -420,6 +429,8 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  metricsRequest++
+  historicalRequest++
   if (refreshInterval) clearInterval(refreshInterval)
 })
 </script>

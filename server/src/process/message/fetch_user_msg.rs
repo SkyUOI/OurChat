@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use crate::{
     db,
     process::error_msg::{SERVER_ERROR, TIME_FORMAT_ERROR, TIME_MISSING},
@@ -8,7 +6,7 @@ use crate::{
 };
 use anyhow::Context;
 use base::constants::ID;
-use deadpool_lapin::lapin::options::{QueueBindOptions, QueueDeclareOptions};
+use deadpool_lapin::lapin::options::{BasicAckOptions, QueueBindOptions, QueueDeclareOptions};
 use deadpool_lapin::lapin::types::FieldTable;
 use pb::{
     service::ourchat::msg_delivery::v1::{
@@ -235,30 +233,24 @@ async fn fetch_user_msg_impl(
                         Ok(m) => m,
                         Err(e) => {
                             tracing::warn!("incorrect msg in rabbitmq:{e}");
+                            delivery.ack(BasicAckOptions::default()).await?;
                             continue;
                         }
                     };
                     tx.send(Ok(msg)).await?;
+                    delivery.ack(BasicAckOptions::default()).await?;
                 }
                 anyhow::Ok(())
             };
-            let check_connection = async {
-                loop {
-                    tokio::time::sleep(Duration::from_secs(1)).await;
-                    if tx.is_closed() {
-                        break;
-                    }
-                }
-            };
             select! {
                 err = fetch => {err?}
-                _ = check_connection => {}
+                _ = tx.closed() => {}
             }
             anyhow::Ok(())
         };
         match batch.await {
             Ok(_) => {}
-            Err(e) => {
+            Err(e) if !tx_clone.is_closed() => {
                 tracing::error!("Error occurred when listening to rabbitmq:{e}");
                 match tx_clone.send(Err(Status::internal(SERVER_ERROR))).await {
                     Ok(_) => {}
@@ -267,6 +259,7 @@ async fn fetch_user_msg_impl(
                     }
                 }
             }
+            Err(_) => {}
         }
     });
     let output_stream = ReceiverStream::new(rx);

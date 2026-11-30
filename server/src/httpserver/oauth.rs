@@ -84,6 +84,13 @@ async fn github_oauth_callback(
         return Err(StatusCode::BAD_REQUEST);
     }
 
+    if state.oauth_config.github_client_id.trim().is_empty()
+        || state.oauth_config.github_client_secret.trim().is_empty()
+    {
+        tracing::warn!("GitHub OAuth credentials are missing");
+        return Err(StatusCode::SERVICE_UNAVAILABLE);
+    }
+
     // Exchange code for access token
     let token_response = exchange_code_for_token(&state.oauth_config, &params.code)
         .await

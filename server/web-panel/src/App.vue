@@ -1,15 +1,23 @@
 <script setup lang="ts">
-import { RouterView } from 'vue-router'
+import { ref } from 'vue'
+import { RouterView, useRoute } from 'vue-router'
 import Header from '@/components/Header.vue'
 import Sidebar from '@/components/Sidebar.vue'
+
+const route = useRoute()
+const sidebarCollapsed = ref(false)
 </script>
 
 <template>
   <div class="app-container">
-    <Sidebar />
+    <Sidebar v-if="route.name && route.name !== 'Login'" :class="{ collapsed: sidebarCollapsed }" />
     <div class="main-container">
-      <Header />
-      <div class="content">
+      <Header
+        v-if="route.name && route.name !== 'Login'"
+        :sidebar-collapsed="sidebarCollapsed"
+        @toggle-sidebar="sidebarCollapsed = $event"
+      />
+      <div class="content" :class="{ 'login-content': route.name === 'Login' }">
         <router-view v-slot="{ Component }">
           <transition name="page" mode="out-in">
             <component :is="Component" />
@@ -38,5 +46,22 @@ import Sidebar from '@/components/Sidebar.vue'
   padding: 24px;
   overflow-y: auto;
   flex: 1;
+}
+.login-content {
+  padding: 0;
+}
+
+@media (max-width: 760px) {
+  .app-container {
+    flex-direction: column;
+  }
+
+  .content {
+    padding: 12px;
+  }
+
+  .login-content {
+    padding: 0;
+  }
 }
 </style>

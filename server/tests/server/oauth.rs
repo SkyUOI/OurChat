@@ -20,25 +20,13 @@ async fn test_github_oauth_start() {
         .await
         .expect("Failed to execute request");
 
-    // Should either redirect (FOUND = 302) or return OK in test mode
-    if response.status() == StatusCode::FOUND {
-        // Check that the location header contains the GitHub OAuth URL
-        let location = response
-            .headers()
-            .get("location")
-            .expect("Location header not found")
-            .to_str()
-            .expect("Failed to convert location to string");
-
-        assert!(location.starts_with("https://github.com/login/oauth/authorize"));
-        assert!(location.contains("client_id="));
-        assert!(location.contains("redirect_uri="));
-        assert!(location.contains("scope=user:email"));
-        assert!(location.contains("state="));
-    } else {
-        // In test mode with empty credentials, the endpoint might just exist
-        assert_eq!(response.status(), StatusCode::OK);
-    }
+    assert_eq!(response.status(), StatusCode::SEE_OTHER);
+    let location = response.headers()["location"].to_str().unwrap();
+    assert!(location.starts_with("https://github.com/login/oauth/authorize"));
+    assert!(location.contains("client_id="));
+    assert!(location.contains("redirect_uri="));
+    assert!(location.contains("scope=user:email"));
+    assert!(location.contains("state="));
 
     app.async_drop().await;
 }

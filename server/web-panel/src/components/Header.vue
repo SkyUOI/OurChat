@@ -1,10 +1,19 @@
 <template>
   <div class="header">
     <div class="left">
-      <el-icon class="collapse-icon" @click="toggleSidebar">
-        <expand v-if="sidebarCollapsed" />
-        <fold v-else />
-      </el-icon>
+      <el-button
+        text
+        circle
+        class="collapse-icon"
+        :aria-label="$t('panelOperations.toggleNavigation')"
+        :aria-expanded="!sidebarCollapsed"
+        @click="toggleSidebar"
+      >
+        <el-icon>
+          <expand v-if="sidebarCollapsed" />
+          <fold v-else />
+        </el-icon>
+      </el-button>
       <el-breadcrumb separator="/">
         <el-breadcrumb-item :to="{ path: '/' }">{{ $t('dashboard') }}</el-breadcrumb-item>
         <el-breadcrumb-item v-for="item in breadcrumb" :key="item.path">
@@ -14,28 +23,6 @@
     </div>
 
     <div class="right">
-      <el-tag :type="serverStatus === 1 ? 'success' : 'danger'" class="mr-3" effect="dark">
-        {{ serverStatus === 1 ? 'Online' : 'Maintenance' }}
-      </el-tag>
-      <el-dropdown
-        trigger="click"
-        @command="(cmd: string) => setServerStatus(cmd === 'normal' ? 1 : 2)"
-      >
-        <el-button type="text" class="language-switch">
-          {{ $t('serverStatus') }}
-        </el-button>
-        <template #dropdown>
-          <el-dropdown-menu>
-            <el-dropdown-item command="normal" :disabled="serverStatus === 1">
-              <el-tag type="success" size="small">Normal</el-tag>
-            </el-dropdown-item>
-            <el-dropdown-item command="maintain" :disabled="serverStatus === 2">
-              <el-tag type="danger" size="small">Maintenance</el-tag>
-            </el-dropdown-item>
-          </el-dropdown-menu>
-        </template>
-      </el-dropdown>
-
       <el-dropdown trigger="click" @command="changeLanguage">
         <el-button type="text" class="language-switch">
           {{ currentLanguage === 'zh' ? $t('chinese') : 'English' }}
@@ -50,11 +37,8 @@
 
       <el-dropdown trigger="click" @command="handleUserMenu">
         <div class="user-info">
-          <el-avatar
-            size="small"
-            src="https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726f1epng.png"
-          ></el-avatar>
-          <span class="username">{{ userName || $t('admin') }}</span>
+          <el-avatar size="small" icon="User" />
+          <span class="username">{{ userName || userOcid || $t('profile') }}</span>
         </div>
         <template #dropdown>
           <el-dropdown-menu>
@@ -100,19 +84,19 @@
 <script lang="ts">
 import { Fold, Expand } from '@element-plus/icons-vue'
 import * as getAccountInfoPb from '../api/service/ourchat/get_account_info/v1/get_account_info'
-import { ElMessage } from 'element-plus'
+import { clearSession, readSession } from '@/stores/session'
 import { useGrpcStore } from '../stores/grpc'
-import type { ServerStatus } from '../api/service/server_manage/set_server_status/v1/set_server_status'
 
 export default {
   name: 'HeaderComponent',
+  emits: ['toggle-sidebar'],
+  props: { sidebarCollapsed: Boolean },
   components: {
     Fold,
     Expand,
   },
   data() {
     return {
-      sidebarCollapsed: false,
       breadcrumb: [{ titleKey: 'systemOverview', path: '/' }],
       currentLanguage: 'en',
       userName: '',
@@ -121,8 +105,6 @@ export default {
       userRoles: [] as { id: number; name: string; description: string }[],
       userPermissions: [] as { id: number; name: string; description: string }[],
       profileDialogVisible: false,
-      serverStatus: 1 as number, // 1 = NORMAL, 2 = MAINTAINING
-      serverStatusLoading: false,
     }
   },
   async mounted() {
@@ -130,8 +112,7 @@ export default {
   },
   methods: {
     toggleSidebar() {
-      this.sidebarCollapsed = !this.sidebarCollapsed
-      this.$emit('toggle-sidebar', this.sidebarCollapsed)
+      this.$emit('toggle-sidebar', !this.sidebarCollapsed)
     },
     changeLanguage(lang: string) {
       this.currentLanguage = lang
@@ -145,9 +126,7 @@ export default {
       }
     },
     handleLogout() {
-      localStorage.removeItem('token')
-      localStorage.removeItem('userId')
-      localStorage.removeItem('userOcid')
+      clearSession()
       this.$router.push('/login')
     },
     async showProfile() {
@@ -155,7 +134,7 @@ export default {
       await this.fetchProfileData()
     },
     async fetchUserInfo() {
-      const ocid = localStorage.getItem('userOcid')
+      const ocid = readSession('userOcid')
       if (!ocid) {
         return
       }
@@ -163,7 +142,10 @@ export default {
       try {
         const grpcStore = useGrpcStore()
         const request = getAccountInfoPb.GetAccountInfoRequest.create({
-          requestValues: [getAccountInfoPb.QueryValues.USER_NAME],
+          requestValues: [
+            getAccountInfoPb.QueryValues.USER_NAME,
+            getAccountInfoPb.QueryValues.EMAIL,
+          ],
         })
         const response = await grpcStore.ourchatConn.getAccountInfo(request)
         this.userName = response.response.userName || ''
@@ -174,7 +156,7 @@ export default {
       }
     },
     async fetchProfileData() {
-      const userId = localStorage.getItem('userId')
+      const userId = readSession('userId')
       if (!userId) {
         return
       }
@@ -186,18 +168,14 @@ export default {
           userId: BigInt(userId),
         })
         const roleIds = roleIdsRes.response.roleIds
-        console.log('User role IDs:', roleIds)
 
         const rolesRes = await grpcStore.serverManageConn.listServerRoles({})
         const allRoles = rolesRes.response.roles
-        console.log('All roles:', allRoles)
 
-        // Convert to strings for reliable comparison (BigInt.includes can be unreliable)
-        const roleIdStrings = roleIds.map((id) => id.toString())
+        const selectedRoles = new Set(roleIds)
         this.userRoles = allRoles
-          .filter((r) => roleIdStrings.includes(r.id.toString()))
+          .filter((r) => selectedRoles.has(r.id))
           .map((r) => ({ id: Number(r.id), name: r.name, description: r.description || '' }))
-        console.log('Matched user roles:', this.userRoles)
 
         this.userPermissions = []
         for (const role of this.userRoles) {
@@ -216,25 +194,6 @@ export default {
         }
       } catch (error) {
         console.error('Failed to fetch profile data:', error)
-      }
-    },
-    async setServerStatus(status: number) {
-      this.serverStatusLoading = true
-      try {
-        const grpcStore = useGrpcStore()
-        await grpcStore.serverManageConn.setServerStatus({
-          serverStatus: status as ServerStatus,
-          reason: status === 2 ? 'Server maintenance mode enabled' : 'Server normal mode',
-        })
-        this.serverStatus = status
-        ElMessage.success(
-          status === 2 ? 'Server is now in maintenance mode' : 'Server is now in normal mode',
-        )
-      } catch (error) {
-        console.error('Failed to set server status:', error)
-        ElMessage.error('Failed to set server status')
-      } finally {
-        this.serverStatusLoading = false
       }
     },
   },

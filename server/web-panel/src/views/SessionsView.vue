@@ -34,7 +34,6 @@
                 >
                   <el-option :label="$t('sessionTypePrivate')" :value="1"></el-option>
                   <el-option :label="$t('sessionTypeGroup')" :value="2"></el-option>
-                  <el-option :label="$t('sessionTypeChannel')" :value="3"></el-option>
                 </el-select>
               </el-form-item>
             </el-col>
@@ -92,7 +91,7 @@
     <!-- Session statistics -->
     <div class="stats-grid mb-6 grid grid-cols-1 md:grid-cols-1 gap-4">
       <el-card shadow="hover" class="text-center">
-        <div class="text-3xl font-bold text-blue-600">{{ sessionStats.totalSessions }}</div>
+        <div class="text-3xl font-bold text-blue-600">{{ totalSessions }}</div>
         <div class="text-gray-500">{{ $t('totalSessions') }}</div>
       </el-card>
     </div>
@@ -113,6 +112,13 @@
           />
         </div>
       </div>
+      <el-alert
+        v-if="listError"
+        :title="$t('panelOperations.sessionsError')"
+        type="error"
+        :closable="false"
+        class="mb-4"
+      />
       <el-table v-loading="loading" :data="sessions" @selection-change="handleSelectionChange">
         <el-table-column type="selection" width="55" />
         <el-table-column prop="sessionId" :label="$t('sessionId')" width="120">
@@ -239,6 +245,7 @@
 <script lang="ts" setup>
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { useI18n } from 'vue-i18n'
 import { useGrpcStore } from '@/stores/grpc'
 import type { ListSessionsRequest } from '@/api/service/server_manage/session_manage/v1/session_manage'
 import type { GetSessionInfoResponse } from '@/api/service/ourchat/session/get_session_info/v1/get_session_info'
@@ -246,10 +253,13 @@ import type { DeleteSessionRequest as OurChatDeleteSessionRequest } from '@/api/
 import type { KickUserRequest } from '@/api/service/ourchat/session/kick/v1/kick'
 
 // gRPC store
+const { t } = useI18n()
 const grpcStore = useGrpcStore()
 
 // Loading state
 const loading = ref(false)
+const listError = ref(false)
+let latestRequest = 0
 
 // Search
 const showSearch = ref(false)
@@ -280,11 +290,6 @@ const batchAction = ref('')
 const batchLoading = ref(false)
 const sessionDetailsDialogVisible = ref(false)
 
-// Session statistics
-const sessionStats = reactive({
-  totalSessions: 0,
-})
-
 // Remove user dialog
 const removeUserDialogVisible = ref(false)
 const removeUserLoading = ref(false)
@@ -302,47 +307,12 @@ const formatDate = (timestamp: { seconds: bigint } | undefined): string => {
 
 // Note: getSessionTypeTag and getSessionTypeText removed since sessionType is no longer available
 
-// Perform session action (single session, used for batch operations)
-const performSessionAction = async (
-  session: GetSessionInfoResponse,
-  action: string,
-  userId?: bigint,
-) => {
-  switch (action) {
-    case 'delete':
-      // Use OurChatService API for deletion (admin permission required)
-      try {
-        const ourchatRequest: OurChatDeleteSessionRequest = { sessionId: session.sessionId! }
-        await grpcStore.ourchatConn.deleteSession(ourchatRequest)
-        ElMessage.success(`Session "${session.name}" deleted successfully`)
-      } catch (error) {
-        console.error('Delete session failed:', error)
-        ElMessage.error('Failed to delete session: admin permission required')
-        throw error
-      }
-      break
-    case 'removeUser':
-      if (!userId) throw new Error('User ID required for removeUser action')
-      // Use OurChatService API for kicking users (admin permission required)
-      try {
-        const kickRequest: KickUserRequest = { sessionId: session.sessionId!, userId }
-        await grpcStore.ourchatConn.kickUser(kickRequest)
-        ElMessage.success(`User removed from session "${session.name}" successfully`)
-      } catch (error) {
-        console.error('Kick user from session failed:', error)
-        ElMessage.error('Failed to remove user from session: admin permission required')
-        throw error
-      }
-      break
-    default:
-      throw new Error(`Unknown action: ${action}`)
-  }
-}
-
 // Fetch sessions via gRPC
 const fetchSessions = async () => {
+  const requestId = ++latestRequest
   try {
     loading.value = true
+    listError.value = false
 
     // Import QueryValues enum
     const { QueryValues } =
@@ -373,34 +343,24 @@ const fetchSessions = async () => {
         QueryValues.SIZE,
         QueryValues.CREATED_TIME,
         QueryValues.UPDATED_TIME,
+        QueryValues.AVATAR_KEY,
+        QueryValues.DESCRIPTION,
       ],
     }
 
     // Try gRPC call
     const response = await grpcStore.serverManageConn.listSessions(request)
+    if (requestId !== latestRequest) return
     sessions.value = response.response.sessions || []
-    // Note: totalCount was removed from the response, calculate from returned sessions
-    totalSessions.value = sessions.value.length
-
-    // Update stats
-    updateSessionStats()
-
-    ElMessage.success('Sessions list updated successfully')
+    totalSessions.value = response.response.totalCount
   } catch (error) {
+    if (requestId !== latestRequest) return
+    sessions.value = []
     console.error('Fetch sessions error:', error)
-    ElMessage.error('Failed to fetch sessions')
+    listError.value = true
   } finally {
-    loading.value = false
+    if (requestId === latestRequest) loading.value = false
   }
-}
-
-// Update session statistics
-const updateSessionStats = () => {
-  // Statistics computed from currently displayed sessions (paginated)
-  const displayedSessions = sessions.value
-  sessionStats.totalSessions = displayedSessions.length
-  // Note: sessionType is no longer available in GetSessionInfoResponse
-  // Type-based statistics are not displayed
 }
 
 // Search handlers
@@ -505,33 +465,38 @@ const confirmRemoveUser = async () => {
 
 // Batch operations
 const executeBatchAction = async () => {
-  if (selectedSessions.value.length === 0 || !batchAction.value) return
-
+  const selection = [...selectedSessions.value]
+  const action = batchAction.value
+  if (batchLoading.value || selection.length === 0 || !action) return
   try {
     await ElMessageBox.confirm(
-      `Are you sure to ${batchAction.value} ${selectedSessions.value.length} session(s)?`,
-      `Confirm ${batchAction.value}`,
+      t(`panelOperations.batchConfirm.${action}`, { count: selection.length }),
+      t('actions'),
       { type: 'warning' },
     )
+  } catch {
+    return
+  }
 
-    batchLoading.value = true
-    // Execute batch action by looping through selected sessions
-    for (const session of selectedSessions.value) {
-      await performSessionAction(session, batchAction.value)
+  batchLoading.value = true
+  let succeeded = 0
+  try {
+    for (const session of selection) {
+      try {
+        if (session.sessionId === undefined) throw new Error('Missing session ID')
+        await grpcStore.ourchatConn.deleteSession({ sessionId: session.sessionId })
+        succeeded++
+      } catch (error) {
+        console.error('Batch action failed for an item', error)
+      }
     }
-    ElMessage.success(
-      `Batch ${batchAction.value} completed for ${selectedSessions.value.length} session(s)`,
-    )
-
-    // Clear selection and refresh
+    const failed = selection.length - succeeded
+    const message = t('panelOperations.batchResult', { succeeded, failed })
+    if (failed) ElMessage.warning(message)
+    else ElMessage.success(message)
     selectedSessions.value = []
     batchAction.value = ''
-    fetchSessions()
-  } catch (error: unknown) {
-    if (error !== 'cancel') {
-      console.error('Batch action error:', error)
-      ElMessage.error('Failed to execute batch action')
-    }
+    await fetchSessions()
   } finally {
     batchLoading.value = false
   }
@@ -603,8 +568,6 @@ const exportSessions = () => {
 
 // Initialize on mount
 onMounted(() => {
-  // Load initial data
-  updateSessionStats()
   fetchSessions()
 })
 </script>

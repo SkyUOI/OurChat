@@ -228,6 +228,54 @@ void main() {
       },
     );
 
+    testWidgets('stopping the event stream cancels a pending reconnect', (
+      tester,
+    ) async {
+      final client = MockOurChatClient();
+      final stream = StreamController<FetchMsgsResponse>();
+      when(
+        () => client.fetchMsgs(any(), options: any(named: 'options')),
+      ).thenAnswer((_) => FakeResponseStream(stream.stream));
+
+      final server = FakeOurChatServer(client);
+      final accountId = Int64(1);
+      final db = database.OurChatDatabase(
+        testServerId,
+        accountId,
+        NativeDatabase.memory(),
+      );
+      addTearDown(db.close);
+      final container = ProviderContainer(
+        overrides: [ourChatServerProvider.overrideWithValue(server)],
+      );
+      addTearDown(container.dispose);
+      container
+          .read(instancesProvider.notifier)
+          .add(
+            OurChatInstance(
+              serverId: testServerId,
+              accountId: accountId,
+              server: server,
+              privateDB: db,
+            ),
+          );
+
+      final notifier = container.read(
+        ourChatEventSystemProvider(testServerId, accountId).notifier,
+      );
+      notifier.listenEvents();
+      stream.addError(GrpcError.unavailable());
+      await stream.close();
+      await tester.pump();
+
+      notifier.stopListening();
+      await tester.pump(const Duration(seconds: 3));
+
+      verify(
+        () => client.fetchMsgs(any(), options: any(named: 'options')),
+      ).called(1);
+    });
+
     test('duplicate announcements are not dispatched twice', () async {
       final client = MockOurChatClient();
       when(

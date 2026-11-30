@@ -5,6 +5,7 @@ package service.server_manage.v1;
 import "service/server_manage/config/v1/config.proto";
 import "service/server_manage/delete_account/v1/delete_account.proto";
 import "service/server_manage/monitoring/v1/monitoring.proto";
+import "service/server_manage/operations/v1/operations.proto";
 import "service/server_manage/publish_announcement/v1/publish_announcement.proto";
 import "service/server_manage/session_manage/v1/session_manage.proto";
 import "service/server_manage/set_server_status/v1/set_server_status.proto";
@@ -19,6 +20,9 @@ service ServerManageService {
   // Configuration management
   rpc GetConfig(config.v1.GetConfigRequest) returns (config.v1.GetConfigResponse);
   rpc SetConfig(config.v1.SetConfigRequest) returns (config.v1.SetConfigResponse);
+
+  rpc GetPanelStatus(operations.v1.GetPanelStatusRequest) returns (operations.v1.GetPanelStatusResponse);
+  rpc ListAuditEvents(operations.v1.ListAuditEventsRequest) returns (operations.v1.ListAuditEventsResponse);
 
   // Server monitoring
   rpc GetMonitoringMetrics(monitoring.v1.GetMonitoringMetricsRequest) returns (monitoring.v1.GetMonitoringMetricsResponse);

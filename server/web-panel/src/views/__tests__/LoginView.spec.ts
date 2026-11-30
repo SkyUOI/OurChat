@@ -72,6 +72,7 @@ describe('LoginView', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     localStorageMock.clear()
+    sessionStorage.clear()
     vi.clearAllMocks()
     mockGetServerInfo.mockResolvedValue({})
     mockAuth.mockReset()
@@ -103,7 +104,10 @@ describe('LoginView', () => {
     expect(mockGetServerInfo).toHaveBeenCalled()
   })
 
-  it('should store token in localStorage on successful login', async () => {
+  it.each([
+    { login: 'test@example.com', kind: 'email', remember: false },
+    { login: 'test-ocid', kind: 'ocid', remember: true },
+  ])('logs in with $kind and respects remember-me', async ({ login, kind, remember }) => {
     mockAuth.mockResolvedValue({
       response: {
         token: 'test-token',
@@ -115,14 +119,19 @@ describe('LoginView', () => {
     const wrapper = mountComponent()
     await wrapper.vm.$nextTick()
 
-    const form = wrapper.findComponent({ name: 'ElForm' })
-    await form.setValue('test@example.com', 'username')
-    await form.setValue('password123', 'password')
+    await wrapper.get('input:not([type=password]):not([type=checkbox])').setValue(login)
+    await wrapper.get('input[type=password]').setValue('password123')
+    if (remember) await wrapper.find('input[type=checkbox]').setValue(true)
 
     await wrapper.find('form').trigger('submit.prevent')
     await new Promise((resolve) => setTimeout(resolve, 100))
 
-    expect(mockAuth).toHaveBeenCalled()
+    expect(mockAuth).toHaveBeenCalledWith(
+      expect.objectContaining({ account: { oneofKind: kind, [kind]: login } }),
+      {},
+    )
+    expect(localStorage.getItem('token')).toBe(remember ? 'test-token' : null)
+    expect(sessionStorage.getItem('token')).toBe(remember ? null : 'test-token')
   })
 
   it('should not submit with empty fields', async () => {

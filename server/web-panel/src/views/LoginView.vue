@@ -30,9 +30,9 @@
       >
         <el-form-item prop="username">
           <el-input
-            v-model="loginForm.username"
+            v-model.trim="loginForm.username"
             :placeholder="$t('usernamePlaceholder')"
-            prefix-icon="el-icon-user"
+            prefix-icon="User"
             size="large"
           ></el-input>
         </el-form-item>
@@ -42,7 +42,7 @@
             v-model="loginForm.password"
             type="password"
             :placeholder="$t('passwordPlaceholder')"
-            prefix-icon="el-icon-lock"
+            prefix-icon="Lock"
             show-password
             size="large"
           ></el-input>
@@ -54,7 +54,7 @@
             native-type="submit"
             class="w-full mt-3 login-btn"
             :loading="loading"
-            :disabled="connectionStatus === 'failed'"
+            :disabled="loading"
             size="large"
           >
             {{ $t('login') }}
@@ -63,7 +63,6 @@
 
         <div class="flex justify-between items-center mt-4">
           <el-checkbox v-model="rememberMe">{{ $t('rememberMe') }}</el-checkbox>
-          <el-link type="primary">{{ $t('forgotPassword') }}</el-link>
         </div>
       </el-form>
     </el-card>
@@ -77,6 +76,7 @@ import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import * as basicPb from '../api/service/basic/v1/basic'
 import { AuthRequest } from '../api/service/auth/authorize/v1/authorize'
+import { saveSession } from '@/stores/session'
 import { useGrpcStore } from '../stores/grpc'
 
 const loginFormRef = ref<InstanceType<typeof ElForm> | null>(null)
@@ -116,6 +116,7 @@ const checkConnection = async () => {
 }
 
 const handleLogin = async () => {
+  if (loading.value) return
   const valid = await loginFormRef.value?.validate().catch(() => false)
   if (!valid) return
 
@@ -124,19 +125,17 @@ const handleLogin = async () => {
   try {
     const client = grpcStore.authConn
     const request = AuthRequest.create({
-      account: {
-        oneofKind: 'email',
-        email: loginForm.value.username,
-      },
+      account: loginForm.value.username.includes('@')
+        ? { oneofKind: 'email', email: loginForm.value.username }
+        : { oneofKind: 'ocid', ocid: loginForm.value.username },
       password: loginForm.value.password,
     })
 
     const response = await client.auth(request, {})
     const authResponse = response.response
 
-    localStorage.setItem('token', authResponse.token)
-    localStorage.setItem('userId', authResponse.id.toString())
-    localStorage.setItem('userOcid', authResponse.ocid)
+    if (!authResponse.token) throw new Error('Missing login token')
+    saveSession(authResponse, rememberMe.value)
 
     ElMessage.success(t('loginSuccess'))
     router.push('/')

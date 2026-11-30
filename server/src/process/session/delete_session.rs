@@ -81,6 +81,9 @@ async fn delete_session_impl(
             Err(Status::not_found(not_found::SESSION))?;
         }
     }
+    if has_admin_permission {
+        crate::process::record_audit(&server.db, id, "deleteSession", Some(*session_id)).await;
+    }
     let ret = DeleteSessionResponse {};
     Ok(ret)
 }

@@ -40,4 +40,5 @@ message ListSessionsRequest {
 // List sessions response
 message ListSessionsResponse {
   repeated ourchat.session.get_session_info.v1.GetSessionInfoResponse sessions = 1;
+  uint32 total_count = 2;
 }

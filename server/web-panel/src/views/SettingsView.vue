@@ -107,6 +107,7 @@
 <script setup lang="ts">
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
+import { readSession } from '@/stores/session'
 import { useGrpcStore } from '@/stores/grpc'
 import type { SetSelfInfoRequest } from '@/api/service/ourchat/set_account_info/v1/set_account_info'
 
@@ -131,8 +132,8 @@ const profileForm = reactive({
 
 // Load current user info
 const loadUserInfo = async () => {
-  const ocid = localStorage.getItem('userOcid')
-  const userId = localStorage.getItem('userId')
+  const ocid = readSession('userOcid')
+  const userId = readSession('userId')
 
   currentOcid.value = ocid || ''
   currentUserId.value = userId || ''

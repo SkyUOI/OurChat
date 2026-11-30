@@ -5,8 +5,8 @@
     </div>
     <ul class="menu">
       <li v-for="item in menuItems" :key="item.id">
-        <router-link :to="item.path">
-          <i :class="item.icon"></i>
+        <router-link :to="item.path" :aria-label="$t(item.titleKey)" :title="$t(item.titleKey)">
+          <el-icon aria-hidden="true"><component :is="item.icon" /></el-icon>
           <span>{{ $t(item.titleKey) }}</span>
         </router-link>
       </li>
@@ -20,19 +20,19 @@ export default {
   data() {
     return {
       menuItems: [
-        { id: 1, titleKey: 'dashboard', path: '/', icon: 'el-icon-monitor' },
-        { id: 2, titleKey: 'services', path: '/services', icon: 'el-icon-setting' },
-        { id: 3, titleKey: 'monitor', path: '/monitor', icon: 'el-icon-data-line' },
-        { id: 4, titleKey: 'logs', path: '/logs', icon: 'el-icon-document' },
-        { id: 5, titleKey: 'users', path: '/users', icon: 'el-icon-user' },
+        { id: 1, titleKey: 'dashboard', path: '/', icon: 'Monitor' },
+        { id: 2, titleKey: 'services', path: '/services', icon: 'Setting' },
+        { id: 3, titleKey: 'monitor', path: '/monitor', icon: 'DataLine' },
+        { id: 4, titleKey: 'logs', path: '/logs', icon: 'Document' },
+        { id: 5, titleKey: 'users', path: '/users', icon: 'User' },
         {
           id: 6,
           titleKey: 'sessionsManagement',
           path: '/sessions',
-          icon: 'el-icon-chat-dot-round',
+          icon: 'ChatDotRound',
         },
-        { id: 7, titleKey: 'config', path: '/config', icon: 'el-icon-files' },
-        { id: 8, titleKey: 'announcements', path: '/announcements', icon: 'el-icon-bell' },
+        { id: 7, titleKey: 'config', path: '/config', icon: 'Files' },
+        { id: 8, titleKey: 'announcements', path: '/announcements', icon: 'Bell' },
       ],
     }
   },
@@ -54,6 +54,16 @@ export default {
 
 .sidebar.collapsed {
   width: 64px;
+}
+
+.sidebar.collapsed .logo,
+.sidebar.collapsed .menu span {
+  display: none;
+}
+
+.sidebar.collapsed .menu a {
+  justify-content: center;
+  padding-inline: 8px;
 }
 
 .logo {
@@ -131,18 +141,47 @@ export default {
   transform: translateX(0);
 }
 
-.menu li a i {
+.menu li a .el-icon {
   margin-right: 12px;
   font-size: 18px;
   transition: transform 0.3s ease;
 }
 
-.menu li a:hover i {
+.menu li a:hover .el-icon {
   transform: scale(1.1);
 }
 
 .menu li a span {
   font-size: 14px;
   font-weight: 500;
+}
+
+@media (max-width: 760px) {
+  .sidebar,
+  .sidebar.collapsed {
+    width: 100%;
+    height: auto;
+    flex-shrink: 0;
+  }
+
+  .logo {
+    display: none;
+  }
+
+  .menu {
+    display: flex;
+    overflow-x: auto;
+    white-space: nowrap;
+    padding: 4px;
+  }
+
+  .menu li {
+    flex-shrink: 0;
+    margin: 0;
+  }
+
+  .menu li a {
+    padding: 10px;
+  }
 }
 </style>

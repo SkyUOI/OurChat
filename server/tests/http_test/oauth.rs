@@ -18,24 +18,12 @@ async fn oauth_start_endpoint_redirects() {
         .await
         .expect("Failed to make OAuth start request");
 
-    // The endpoint should redirect (302) or at least exist (200)
-    // In test mode with empty credentials, it might not redirect
-    if response.status() == StatusCode::FOUND {
-        // Check that it redirects to GitHub
-        let location = response
-            .headers()
-            .get("location")
-            .unwrap()
-            .to_str()
-            .unwrap();
-        assert!(location.starts_with("https://github.com/login/oauth/authorize"));
-        assert!(location.contains("client_id="));
-        assert!(location.contains("redirect_uri="));
-        assert!(location.contains("state="));
-    } else {
-        // With empty credentials, the endpoint might just exist
-        assert_eq!(response.status(), StatusCode::OK);
-    }
+    assert_eq!(response.status(), StatusCode::SEE_OTHER);
+    let location = response.headers()["location"].to_str().unwrap();
+    assert!(location.starts_with("https://github.com/login/oauth/authorize"));
+    assert!(location.contains("client_id="));
+    assert!(location.contains("redirect_uri="));
+    assert!(location.contains("state="));
 
     app.async_drop().await;
 }
@@ -85,7 +73,7 @@ async fn oauth_callback_missing_parameters() {
 }
 
 #[tokio::test]
-async fn oauth_callback_invalid_code() {
+async fn oauth_callback_without_credentials() {
     let (mut config, args) = TestApp::get_test_config().unwrap();
 
     // Enable OAuth for this test
@@ -101,22 +89,11 @@ async fn oauth_callback_invalid_code() {
         .await
         .expect("Failed to make OAuth start request");
 
-    // If we got a redirect, extract state from location header
-    // Otherwise, we need to handle the case where OAuth is not configured
-    let state_param = if start_response.status() == StatusCode::FOUND {
-        let location = start_response
-            .headers()
-            .get("location")
-            .unwrap()
-            .to_str()
-            .unwrap();
-        extract_state_from_url(location)
-    } else {
-        // If no redirect, use a test state
-        "test_state".to_string()
-    };
+    assert_eq!(start_response.status(), StatusCode::SEE_OTHER);
+    let location = start_response.headers()["location"].to_str().unwrap();
+    let state_param = extract_state_from_url(location);
 
-    // Test callback with invalid code (GitHub will reject this)
+    // An enabled provider without credentials cannot exchange a code.
     let response = app
         .http_get(&format!(
             "oauth/github/callback?code=invalid_code&state={}",
@@ -125,9 +102,7 @@ async fn oauth_callback_invalid_code() {
         .await
         .expect("Failed to make OAuth callback request");
 
-    // With invalid state or code, it should return bad request
-    // The exact status code depends on where the error occurs
-    assert!(response.status().is_client_error() || response.status().is_server_error());
+    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
 
     app.async_drop().await;
 }
@@ -164,19 +139,9 @@ async fn oauth_with_custom_config() {
         .await
         .expect("Failed to make OAuth start request");
 
-    // With custom config, it should redirect
-    if response.status() == StatusCode::FOUND {
-        let location = response
-            .headers()
-            .get("location")
-            .unwrap()
-            .to_str()
-            .unwrap();
-        assert!(location.contains("client_id=test_client_id"));
-    } else {
-        // Even with custom config, it might not redirect in test environment
-        assert_eq!(response.status(), StatusCode::OK);
-    }
+    assert_eq!(response.status(), StatusCode::SEE_OTHER);
+    let location = response.headers()["location"].to_str().unwrap();
+    assert!(location.contains("client_id=test_client_id"));
 
     app.async_drop().await;
 }

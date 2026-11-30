@@ -35,6 +35,12 @@ pub mod monitoring {
     }
 }
 
+pub mod operations {
+    pub mod v1 {
+        include!("../generated/service.server_manage.operations.v1.rs");
+    }
+}
+
 pub mod session_manage {
     pub mod v1 {
         include!("../generated/service.server_manage.session_manage.v1.rs");

@@ -54,7 +54,8 @@ pub async fn get_session_msgs<T: ConnectionTrait>(
                 r#"SELECT * FROM message_records
 WHERE time > $1 AND
 is_all_user = true AND
-msg_data ? 'announcementResponse'"#,
+msg_data ? 'announcementResponse'
+ORDER BY time, msg_id"#,
                 [end_timestamp.into()],
             ))
             .paginate(db_conn, page_size)
@@ -64,7 +65,8 @@ msg_data ? 'announcementResponse'"#,
                 DatabaseBackend::Postgres,
                 r#"SELECT * FROM message_records
 WHERE time > $1 AND
-((sender_id = $2 OR EXISTS (SELECT * FROM session_relation WHERE user_id = $2 AND session_id = message_records.session_id)) OR (is_all_user = true))"#,
+((sender_id = $2 OR EXISTS (SELECT * FROM session_relation WHERE user_id = $2 AND session_id = message_records.session_id)) OR (is_all_user = true))
+ORDER BY time, msg_id"#,
                     [end_timestamp.into(), user_id.into()],
             ))
             .paginate(db_conn, page_size)

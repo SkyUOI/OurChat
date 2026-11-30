@@ -6,11 +6,11 @@ import { AuthServiceClient } from '../api/service/auth/v1/auth.client'
 import { GrpcWebFetchTransport } from '@protobuf-ts/grpcweb-transport'
 import type { RpcInterceptor } from '@protobuf-ts/runtime-rpc'
 
-const getToken = (): string | null => localStorage.getItem('token')
+import { readSession } from './session'
 
 const authInterceptor: RpcInterceptor = {
   interceptUnary(next, method, input, options) {
-    const token = getToken()
+    const token = readSession('token')
     if (token) {
       options = {
         ...options,
@@ -23,7 +23,7 @@ const authInterceptor: RpcInterceptor = {
     return next(method, input, options)
   },
   interceptServerStreaming(next, method, input, options) {
-    const token = getToken()
+    const token = readSession('token')
     if (token) {
       options = {
         ...options,

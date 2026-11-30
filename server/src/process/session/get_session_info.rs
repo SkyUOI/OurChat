@@ -32,7 +32,7 @@ pub async fn get_session_info(
 }
 
 #[derive(Debug, thiserror::Error)]
-enum GetSessionErr {
+pub(crate) enum GetSessionErr {
     #[error("database error:{0:?}")]
     Db(#[from] sea_orm::DbErr),
     #[error("status error:{0:?}")]
@@ -46,7 +46,6 @@ async fn get_session_info_impl(
     id: ID,
     request: Request<GetSessionInfoRequest>,
 ) -> Result<GetSessionInfoResponse, GetSessionErr> {
-    let mut res = GetSessionInfoResponse::default();
     let req_inner = request.into_inner();
     let session_id = req_inner.session_id.into();
     let session_data = match query_session(session_id, &server.db.db_pool).await? {
@@ -66,7 +65,24 @@ async fn get_session_info_impl(
     )
     .await?;
 
-    for i in req_inner.query_values {
+    project_session(
+        &server.db.db_pool,
+        session_data,
+        req_inner.query_values,
+        in_session || has_admin_permission,
+    )
+    .await
+}
+
+pub(crate) async fn project_session(
+    db_pool: &impl sea_orm::ConnectionTrait,
+    session_data: entities::session::Model,
+    query_values: Vec<i32>,
+    can_view_members: bool,
+) -> Result<GetSessionInfoResponse, GetSessionErr> {
+    let mut res = GetSessionInfoResponse::default();
+    let session_id = session_data.session_id.into();
+    for i in query_values {
         let i = match QueryValues::try_from(i) {
             Ok(i) => i,
             Err(_) => {
@@ -78,7 +94,7 @@ async fn get_session_info_impl(
         match i {
             QueryValues::Unspecified => {}
             QueryValues::SessionId => {
-                res.session_id = Some(req_inner.session_id);
+                res.session_id = Some(session_data.session_id as u64);
             }
             QueryValues::Name => {
                 res.name = Some(session_data.name.clone());
@@ -94,10 +110,10 @@ async fn get_session_info_impl(
             }
             QueryValues::Members => {
                 // Only allow if user is in session OR has admin permission
-                if !in_session && !has_admin_permission {
+                if !can_view_members {
                     Err(Status::permission_denied(error_msg::PERMISSION_DENIED))?
                 }
-                res.members = db::session::get_members(session_id, &server.db.db_pool)
+                res.members = db::session::get_members(session_id, db_pool)
                     .await?
                     .into_iter()
                     .map(|i| i.user_id as u64)
@@ -105,11 +121,10 @@ async fn get_session_info_impl(
             }
             QueryValues::Roles => {
                 // Only allow if user is in session OR has admin permission
-                if !in_session && !has_admin_permission {
+                if !can_view_members {
                     Err(Status::permission_denied(error_msg::PERMISSION_DENIED))?
                 }
-                let all_users =
-                    db::session::get_all_roles_of_session(session_id, &server.db.db_pool).await?;
+                let all_users = db::session::get_all_roles_of_session(session_id, db_pool).await?;
                 res.roles = all_users
                     .into_iter()
                     .map(|i| RoleInfo {

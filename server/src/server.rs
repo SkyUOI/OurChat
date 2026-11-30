@@ -38,6 +38,9 @@ use pb::service::server_manage::monitoring::v1::{
     GetHistoricalMetricsRequest, GetHistoricalMetricsResponse, GetMonitoringMetricsRequest,
     GetMonitoringMetricsResponse,
 };
+use pb::service::server_manage::operations::v1::{
+    GetPanelStatusRequest, GetPanelStatusResponse, ListAuditEventsRequest, ListAuditEventsResponse,
+};
 use pb::service::server_manage::publish_announcement::v1::{
     PublishAnnouncementRequest, PublishAnnouncementResponse,
 };
@@ -470,7 +473,13 @@ impl ServerManageService for ServerManageServiceProvider {
         &self,
         request: Request<DeleteAccountRequest>,
     ) -> Result<Response<DeleteAccountResponse>, Status> {
-        process::delete_account(self, request).await
+        let actor = process::get_id_from_req(&request);
+        let target = Some(request.get_ref().user_id);
+        let response = process::delete_account(self, request).await?;
+        if let Some(actor) = actor {
+            process::record_audit(&self.db, actor, "deleteAccount", target).await;
+        }
+        Ok(response)
     }
 
     #[tracing::instrument(skip(self))]
@@ -478,7 +487,13 @@ impl ServerManageService for ServerManageServiceProvider {
         &self,
         request: Request<SetServerStatusRequest>,
     ) -> Result<Response<SetServerStatusResponse>, Status> {
-        process::set_server_status(self, request).await
+        let actor = process::get_id_from_req(&request);
+        let target = None;
+        let response = process::set_server_status(self, request).await?;
+        if let Some(actor) = actor {
+            process::record_audit(&self.db, actor, "setServerStatus", target).await;
+        }
+        Ok(response)
     }
 
     #[tracing::instrument(skip(self))]
@@ -486,7 +501,13 @@ impl ServerManageService for ServerManageServiceProvider {
         &self,
         request: Request<PublishAnnouncementRequest>,
     ) -> Result<Response<PublishAnnouncementResponse>, Status> {
-        process::publish_announcement(self, request).await
+        let actor = process::get_id_from_req(&request);
+        let target = None;
+        let response = process::publish_announcement(self, request).await?;
+        if let Some(actor) = actor {
+            process::record_audit(&self.db, actor, "publishAnnouncement", target).await;
+        }
+        Ok(response)
     }
 
     #[tracing::instrument(skip(self))]
@@ -502,7 +523,13 @@ impl ServerManageService for ServerManageServiceProvider {
         &self,
         request: Request<SetConfigRequest>,
     ) -> Result<Response<SetConfigResponse>, Status> {
-        process::set_config(self, request).await
+        let actor = process::get_id_from_req(&request);
+        let target = None;
+        let response = process::set_config(self, request).await?;
+        if let Some(actor) = actor {
+            process::record_audit(&self.db, actor, "setConfig", target).await;
+        }
+        Ok(response)
     }
 
     #[tracing::instrument(skip(self))]
@@ -521,12 +548,26 @@ impl ServerManageService for ServerManageServiceProvider {
         process::get_historical_metrics(self, request).await
     }
 
+    async fn get_panel_status(
+        &self,
+        request: Request<GetPanelStatusRequest>,
+    ) -> Result<Response<GetPanelStatusResponse>, Status> {
+        process::get_panel_status(self, request).await
+    }
+
+    async fn list_audit_events(
+        &self,
+        request: Request<ListAuditEventsRequest>,
+    ) -> Result<Response<ListAuditEventsResponse>, Status> {
+        process::list_audit_events(self, request).await
+    }
+
     #[tracing::instrument(skip(self))]
     async fn list_users(
         &self,
-        _request: Request<ListUsersRequest>,
+        request: Request<ListUsersRequest>,
     ) -> Result<Response<ListUsersResponse>, Status> {
-        Err(Status::unimplemented("not yet implemented"))
+        process::list_users(self, request).await
     }
 
     #[tracing::instrument(skip(self))]
@@ -534,7 +575,13 @@ impl ServerManageService for ServerManageServiceProvider {
         &self,
         request: Request<BanUserRequest>,
     ) -> Result<Response<BanUserResponse>, Status> {
-        process::server_ban_user(self, request).await
+        let actor = process::get_id_from_req(&request);
+        let target = Some(request.get_ref().user_id);
+        let response = process::server_ban_user(self, request).await?;
+        if let Some(actor) = actor {
+            process::record_audit(&self.db, actor, "banUser", target).await;
+        }
+        Ok(response)
     }
 
     #[tracing::instrument(skip(self))]
@@ -542,7 +589,13 @@ impl ServerManageService for ServerManageServiceProvider {
         &self,
         request: Request<UnbanUserRequest>,
     ) -> Result<Response<UnbanUserResponse>, Status> {
-        process::server_unban_user(self, request).await
+        let actor = process::get_id_from_req(&request);
+        let target = Some(request.get_ref().user_id);
+        let response = process::server_unban_user(self, request).await?;
+        if let Some(actor) = actor {
+            process::record_audit(&self.db, actor, "unbanUser", target).await;
+        }
+        Ok(response)
     }
 
     #[tracing::instrument(skip(self))]
@@ -550,7 +603,13 @@ impl ServerManageService for ServerManageServiceProvider {
         &self,
         request: Request<AssignServerRoleRequest>,
     ) -> Result<Response<AssignServerRoleResponse>, Status> {
-        process::assign_server_role(self, request).await
+        let actor = process::get_id_from_req(&request);
+        let target = Some(request.get_ref().user_id);
+        let response = process::assign_server_role(self, request).await?;
+        if let Some(actor) = actor {
+            process::record_audit(&self.db, actor, "assignRole", target).await;
+        }
+        Ok(response)
     }
 
     #[tracing::instrument(skip(self))]
@@ -558,7 +617,13 @@ impl ServerManageService for ServerManageServiceProvider {
         &self,
         request: Request<RemoveServerRoleRequest>,
     ) -> Result<Response<RemoveServerRoleResponse>, Status> {
-        process::remove_server_role(self, request).await
+        let actor = process::get_id_from_req(&request);
+        let target = Some(request.get_ref().user_id);
+        let response = process::remove_server_role(self, request).await?;
+        if let Some(actor) = actor {
+            process::record_audit(&self.db, actor, "removeRole", target).await;
+        }
+        Ok(response)
     }
 
     #[tracing::instrument(skip(self))]
@@ -588,9 +653,9 @@ impl ServerManageService for ServerManageServiceProvider {
     #[tracing::instrument(skip(self))]
     async fn list_sessions(
         &self,
-        _request: Request<ListSessionsRequest>,
+        request: Request<ListSessionsRequest>,
     ) -> Result<Response<ListSessionsResponse>, Status> {
-        todo!()
+        process::list_sessions(self, request).await
     }
 }
 

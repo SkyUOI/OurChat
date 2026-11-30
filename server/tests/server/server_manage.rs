@@ -5,5 +5,6 @@ mod bootstrap_initial_admin;
 mod get_config_masking_test;
 mod maintaining;
 mod metrics;
+mod panel;
 mod role_management;
 mod server_ban_enforcement_test;

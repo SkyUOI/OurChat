@@ -1,26 +1,35 @@
-import os
+import subprocess
+import sys
+from pathlib import Path
 
-commands = []
-
-
-def generate(dir):
-    for root, dirs, files in os.walk(dir):
-        for file in files:
-            if ".proto" in file:
-                commands.append(
-                    f"pnpx protoc {os.path.join(root, file)} \
---ts_out=server/web-panel/src/api \
---ts_opt eslint_disable"
-                )
+ROOT = Path(__file__).resolve().parents[1]
 
 
-generate("service")
-for index in range(len(commands)):
-    command = commands[index]
-    os.system(command)
-    block = int(index / len(commands) * 100 / 5)
-    print(
-        f"\r|{'#' * block}{' ' * (20 - block)}| {round(index / len(commands) * 100, 2)}%",
-        end="",
+def main() -> None:
+    panel = ROOT / "server" / "web-panel"
+    plugin = panel / "node_modules" / ".bin" / "protoc-gen-ts"
+    if not plugin.is_file():
+        sys.exit(
+            "Install the web panel dependencies before generating its gRPC client."
+        )
+
+    output = panel / "src" / "api"
+    output.mkdir(parents=True, exist_ok=True)
+    sources = sorted(
+        path.relative_to(ROOT) for path in (ROOT / "service").rglob("*.proto")
     )
-print(f"\r|{'#' * 20}| 100.00%")
+    subprocess.run(
+        [
+            "protoc",
+            f"--plugin=protoc-gen-ts={plugin}",
+            f"--ts_out={output}",
+            "--ts_opt=eslint_disable",
+            *sources,
+        ],
+        cwd=ROOT,
+        check=True,
+    )
+
+
+if __name__ == "__main__":
+    main()

@@ -1,5 +1,9 @@
+import 'package:fixnum/fixnum.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ourchat/core/event.dart';
+import 'package:ourchat/session/state.dart';
 
 /// Pure unit tests for _MessageWidgetState._buildFileCard.
 /// We copy the implementation inline so we can exercise it without Riverpod,
@@ -76,6 +80,22 @@ Finder _iconFinder(IconData expectedIcon) =>
     find.byWidgetPredicate((w) => w is Icon && w.icon == expectedIcon);
 
 void main() {
+  test('older history follows the messages already loaded', () {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final notifier = container.read(sessionProvider.notifier);
+    final latest = UserMsg(eventId: Int64(3));
+    final older = UserMsg(eventId: Int64(2));
+    final oldest = UserMsg(eventId: Int64(1));
+
+    notifier.openSessionTab(Int64(10), 'session', records: [latest]);
+    notifier.addRecords([older, oldest]);
+
+    final session = container.read(sessionProvider);
+    expect(session.currentSessionRecords, [latest, older, oldest]);
+    expect(session.recordLoadCnt, 2);
+  });
+
   group('_FileCardBuilder icon selection', () {
     testWidgets('video contentType → videocam icon', (tester) async {
       await tester.pumpWidget(

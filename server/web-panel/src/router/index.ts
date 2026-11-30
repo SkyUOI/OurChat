@@ -1,9 +1,10 @@
 import { createRouter, createWebHistory, type RouteLocationNormalized } from 'vue-router'
+import { readSession } from '@/stores/session'
 import Dashboard from '@/views/DashboardView.vue'
 
 // Check if token exists
 const hasToken = (): boolean => {
-  return !!localStorage.getItem('token')
+  return !!readSession('token')
 }
 
 const routes = [
@@ -15,6 +16,7 @@ const routes = [
   {
     path: '/',
     name: 'Dashboard',
+    alias: '/dashboard',
     component: Dashboard,
   },
   {

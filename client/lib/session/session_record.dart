@@ -11,6 +11,7 @@ import 'package:ourchat/core/chore.dart';
 import 'package:ourchat/core/const.dart';
 import 'package:ourchat/core/event.dart';
 import 'package:ourchat/core/instance.dart';
+import 'package:ourchat/core/log.dart';
 import 'package:ourchat/core/session.dart' as core_session;
 import 'package:ourchat/main.dart';
 import 'package:ourchat/service/ourchat/msg_delivery/recall_vote/v1/recall_vote.pb.dart';
@@ -27,7 +28,8 @@ class SessionRecord extends ConsumerStatefulWidget {
 }
 
 class _SessionRecordState extends ConsumerState<SessionRecord> {
-  ScrollController scrollController = ScrollController();
+  final scrollController = ScrollController();
+  bool _loadingHistory = false;
 
   @override
   void initState() {
@@ -36,15 +38,35 @@ class _SessionRecordState extends ConsumerState<SessionRecord> {
   }
 
   @override
+  void dispose() {
+    scrollController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     var sessionState = ref.watch(sessionProvider);
     final thisAccountId = ref.watch(thisAccountIdProvider);
     var inputText = ref.watch(inputTextProvider);
-    if (sessionState.recordLoadCnt != 1) {
+    ref.listen(sessionProvider, (previous, next) {
+      if (previous == null || next.recordLoadCnt <= previous.recordLoadCnt) {
+        return;
+      }
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        scrollController.jumpTo(sessionState.lastPixels);
+        if (!mounted || !scrollController.hasClients) return;
+        if (ref.read(sessionProvider).currentSessionId !=
+            next.currentSessionId) {
+          return;
+        }
+        final position = scrollController.position;
+        scrollController.jumpTo(
+          next.lastPixels.clamp(
+            position.minScrollExtent,
+            position.maxScrollExtent,
+          ),
+        );
       });
-    }
+    });
     return ListView.builder(
       controller: scrollController,
       itemBuilder: (context, index) {
@@ -68,44 +90,65 @@ class _SessionRecordState extends ConsumerState<SessionRecord> {
     );
   }
 
-  void onScroll() async {
-    if (scrollController.position.maxScrollExtent -
-            scrollController.position.pixels <
-        300) {
-      var sessionState = ref.read(sessionProvider);
-      ref
-          .read(sessionProvider.notifier)
-          .setLastPixels(scrollController.position.pixels);
+  Future<void> onScroll() async {
+    if (_loadingHistory || !scrollController.hasClients) return;
+    final position = scrollController.position;
+    if (position.extentAfter >= 300) return;
 
-      // First try local DB
-      final serverId = ref.read(activeServerIdProvider)!;
-      final accountId = ref.read(activeAccountIdProvider)!;
-      List<UserMsg> records = await ref
-          .read(ourChatEventSystemProvider(serverId, accountId).notifier)
-          .getSessionEvent(
-            sessionState.currentSessionId!,
-            offset: 50 * sessionState.recordLoadCnt,
+    final account = ref.read(activeAccountProvider);
+    final session = ref.read(sessionProvider);
+    final sessionId = session.currentSessionId;
+    if (account == null || sessionId == null) return;
+
+    _loadingHistory = true;
+    try {
+      final events = ref.read(
+        ourChatEventSystemProvider(
+          account.serverId,
+          account.accountId,
+        ).notifier,
+      );
+      var records = await events.getSessionEvent(
+        sessionId,
+        offset: 50 * session.recordLoadCnt,
+      );
+
+      if (records.isEmpty && session.currentSessionRecords.isNotEmpty) {
+        final oldestTime = session.currentSessionRecords.last.sendTime;
+        if (oldestTime != null) {
+          final result = await events.fetchSessionHistoryFromServer(
+            sessionId,
+            oldestTime,
           );
-
-      // If local DB returns nothing, try server
-      if (records.isEmpty && sessionState.currentSessionRecords.isNotEmpty) {
-        final oldestMsg = sessionState.currentSessionRecords.last;
-        final result = await ref
-            .read(ourChatEventSystemProvider(serverId, accountId).notifier)
-            .fetchSessionHistoryFromServer(
-              sessionState.currentSessionId!,
-              oldestMsg.sendTime!,
-              limit: 50,
-            );
-        records = result.messages;
+          records = result.messages;
+        }
       }
 
-      if (records.isEmpty ||
-          (sessionState.currentSessionRecords.isNotEmpty &&
-              sessionState.currentSessionRecords.contains(records.first))) {
+      if (!mounted || ref.read(activeAccountProvider) != account) return;
+      final current = ref.read(sessionProvider);
+      if (current.tabIndex != TabType.session ||
+          current.currentSessionId != sessionId) {
         return;
       }
-      ref.read(sessionProvider.notifier).addRecords(records);
+      final existing = current.currentSessionRecords.toSet();
+      final newRecords = records
+          .where((record) => !existing.contains(record))
+          .toList();
+      if (newRecords.isEmpty) return;
+
+      final notifier = ref.read(sessionProvider.notifier);
+      if (scrollController.hasClients) {
+        notifier.setLastPixels(scrollController.position.pixels);
+      }
+      notifier.addRecords(newRecords);
+    } catch (error, stackTrace) {
+      logger.w(
+        "Could not load session history",
+        error: error,
+        stackTrace: stackTrace,
+      );
+    } finally {
+      _loadingHistory = false;
     }
   }
 }

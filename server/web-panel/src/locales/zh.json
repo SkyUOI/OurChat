@@ -36,12 +36,12 @@
   "realtime": "实时",
   "last24Hours": "24小时",
   "adminLogin": "管理员登录",
-  "usernamePlaceholder": "请输入用户名",
+  "usernamePlaceholder": "请输入邮箱或 OCID",
   "passwordPlaceholder": "请输入密码",
   "login": "登录",
   "rememberMe": "记住我",
   "forgotPassword": "忘记密码",
-  "usernameRequired": "请输入用户名",
+  "usernameRequired": "请输入邮箱或 OCID",
   "passwordRequired": "请输入密码",
   "loginSuccess": "登录成功",
   "loginFailed": "登录失败，请检查您的凭据",
@@ -259,5 +259,46 @@
   "announcementTitlePlaceholder": "输入公告标题",
   "announcementContentPlaceholder": "输入公告内容",
   "publish": "发布",
-  "announcementPublished": "公告发布成功"
+  "announcementPublished": "公告发布成功",
+  "panelOperations": {
+    "toggleNavigation": "切换导航栏",
+    "usersError": "无法加载用户，请确认权限和筛选条件。",
+    "sessionsError": "无法加载会话，请确认权限和筛选条件。",
+    "batchConfirm": {
+      "ban": "确认封禁选中的 {count} 位用户？",
+      "unban": "确认解封选中的 {count} 位用户？",
+      "delete": "确认永久删除选中的 {count} 项？"
+    },
+    "batchResult": "成功 {succeeded} 项，失败 {failed} 项。",
+    "health": {
+      "healthy": "正常",
+      "unavailable": "不可用",
+      "maintenance": "维护中"
+    },
+    "enterMaintenance": "进入维护模式",
+    "exitMaintenance": "退出维护模式",
+    "confirmEnter": "进入维护模式后将暂停普通请求，是否继续？",
+    "confirmExit": "是否恢复普通请求？",
+    "statusError": "无法检查服务状态，请确认权限和连接。",
+    "changeError": "无法切换维护模式。",
+    "auditTitle": "管理审计",
+    "auditDescription": "查看此服务器最近记录的成功管理操作。",
+    "auditError": "无法加载管理审计事件。",
+    "auditEmpty": "暂无符合条件的管理事件。",
+    "auditAction": "操作",
+    "actor": "操作者 ID",
+    "target": "目标 ID",
+    "actions": {
+      "deleteSession": "删除会话",
+      "removeSessionMember": "移除会话成员",
+      "banUser": "封禁用户",
+      "unbanUser": "解封用户",
+      "deleteAccount": "删除账号",
+      "assignRole": "分配服务器角色",
+      "removeRole": "移除服务器角色",
+      "publishAnnouncement": "发布公告",
+      "setConfig": "更新配置",
+      "setServerStatus": "切换维护模式"
+    }
+  }
 }

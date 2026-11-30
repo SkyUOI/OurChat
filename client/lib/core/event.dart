@@ -615,10 +615,11 @@ class AllowUserJoinSessionEvent extends OurChatEvent {
 class OurChatEventSystem extends _$OurChatEventSystem {
   final Map _listeners = {};
   ResponseStream<FetchMsgsResponse>? _connection;
-  bool _listening = false;
+  Timer? _reconnectTimer;
 
   @override
   bool build(String serverId, Int64 accountId) {
+    ref.onDispose(stopListening);
     return false;
   }
 
@@ -642,30 +643,27 @@ class OurChatEventSystem extends _$OurChatEventSystem {
     var stub = inst.server.newStub();
     var pDB = inst.privateDB;
 
-    _connection = stub.fetchMsgs(
+    final connection = stub.fetchMsgs(
       FetchMsgsRequest(
         time: thisAccount.getLatestMsgTime().timestamp,
         historyLimit: Int64(200), // Only sync 200 recent messages, then go live
       ),
     );
-    _listening = true;
+    _connection = connection;
     logger.i("start to listen event");
-    var saveConnectionStream = _connection!.handleError((e) {
-      if (!_listening) return;
-      logger.w("Disconnected\nTrying to reconnect in 3 seconds ($e)");
-      Timer(Duration(seconds: 3), listenEvents);
-    });
-    await for (var event in saveConnectionStream) {
-      {
-        thisAccount.setLatestMsgTime(OurChatTime.fromTimestamp(event.time));
-        thisAccount.updateLatestMsgTime();
+    try {
+      await for (final event in connection) {
+        if (!identical(_connection, connection)) return;
         var row =
             await (pDB.select(pDB.record)..where(
                   (u) => u.eventId.equals(BigInt.from(event.msgId.toInt())),
                 ))
                 .getSingleOrNull();
+        if (!identical(_connection, connection)) return;
+        final eventTime = OurChatTime.fromTimestamp(event.time);
         if (row != null) {
-          // Duplicate event
+          // A previous attempt may have saved the event before its cursor.
+          await thisAccount.updateLatestMsgTime(eventTime);
           continue;
         }
         FetchMsgsResponse_RespondEventType eventType = event
@@ -856,6 +854,7 @@ class OurChatEventSystem extends _$OurChatEventSystem {
         }
         if (eventObj != null) {
           await eventObj.saveToDB(pDB);
+          if (!identical(_connection, connection)) return;
           if (_listeners.containsKey(eventType)) {
             // Notify the corresponding listeners
             for (int i = 0; i < _listeners[eventType].length; i++) {
@@ -870,6 +869,21 @@ class OurChatEventSystem extends _$OurChatEventSystem {
           // Event not handled by any case branch: unknown event type
           logger.w("Unknown event type(id:${event.msgId})");
         }
+        if (!identical(_connection, connection)) return;
+        await thisAccount.updateLatestMsgTime(eventTime);
+      }
+    } catch (error, stackTrace) {
+      if (!identical(_connection, connection)) return;
+      logger.w(
+        "Message stream interrupted",
+        error: error,
+        stackTrace: stackTrace,
+      );
+    } finally {
+      if (identical(_connection, connection)) {
+        _connection = null;
+        unawaited(_cancelConnection(connection));
+        _reconnectTimer = Timer(const Duration(seconds: 3), listenEvents);
       }
     }
   }
@@ -984,11 +998,17 @@ class OurChatEventSystem extends _$OurChatEventSystem {
     var res =
         await (pDB.select(pDB.record)
               ..where(
-                (u) => u.sessionId.equals(BigInt.from(targetSessionId.toInt())),
+                (u) =>
+                    u.sessionId.equals(BigInt.from(targetSessionId.toInt())) &
+                    u.eventType.equals(msgEvent),
               )
               ..orderBy([
                 (u) =>
                     OrderingTerm(expression: u.time, mode: OrderingMode.desc),
+                (u) => OrderingTerm(
+                  expression: u.eventId,
+                  mode: OrderingMode.desc,
+                ),
               ])
               ..limit((num == 0 ? 50 : num), offset: offset))
             .get();
@@ -1119,9 +1139,22 @@ class OurChatEventSystem extends _$OurChatEventSystem {
   }
 
   void stopListening() {
-    _listening = false;
-    if (_connection != null) {
-      _connection!.cancel();
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
+    final connection = _connection;
+    _connection = null;
+    if (connection != null) {
+      unawaited(_cancelConnection(connection));
+    }
+  }
+
+  Future<void> _cancelConnection(
+    ResponseStream<FetchMsgsResponse> connection,
+  ) async {
+    try {
+      await connection.cancel();
+    } catch (error) {
+      logger.w("Failed to cancel message stream: $error");
     }
   }
 }

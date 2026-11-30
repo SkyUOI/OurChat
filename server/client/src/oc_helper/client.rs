@@ -236,6 +236,7 @@ impl TestApp {
         // Construct http client
         let mut http_client = reqwest::Client::builder()
             .tls_backend_rustls()
+            .redirect(reqwest::redirect::Policy::none())
             .timeout(Duration::from_secs(2));
         #[cfg(target_os = "macos")]
         {

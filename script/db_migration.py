@@ -1,23 +1,29 @@
 #!/usr/bin/env python3
 
-"""
-Run migrations for both databases
-"""
+"""Run the server's SeaORM migrations."""
 
 import os
-from sys import argv
-
-import basic
+import subprocess
+import sys
+from pathlib import Path
 
 
 def main() -> int:
-    arg = " ".join(argv[1:])
+    server_dir = Path(__file__).resolve().parents[1] / "server"
+    env = os.environ.copy()
+    env.setdefault("DATABASE_URL", "postgres://postgres:123456@localhost:5432/OurChat")
 
-    os.chdir("server")
-    os.putenv("DATABASE_URL", "postgres://postgres:123456@localhost:5432/OurChat")
-    basic.msg_system("sea migrate {}".format(arg))
-    return 0
+    try:
+        return subprocess.run(
+            ["sea", "migrate", *sys.argv[1:]],
+            cwd=server_dir,
+            env=env,
+            check=False,
+        ).returncode
+    except FileNotFoundError:
+        print("SeaORM CLI (sea) was not found on PATH.", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

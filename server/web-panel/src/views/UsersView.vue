@@ -83,26 +83,6 @@
       </div>
     </el-collapse-transition>
 
-    <!-- User statistics -->
-    <div class="stats-grid mb-6 grid grid-cols-1 md:grid-cols-4 gap-4">
-      <el-card shadow="hover" class="text-center">
-        <div class="text-3xl font-bold text-blue-600">{{ userStats.totalUsers }}</div>
-        <div class="text-gray-500">{{ $t('totalUsers') }}</div>
-      </el-card>
-      <el-card shadow="hover" class="text-center">
-        <div class="text-3xl font-bold text-green-600">{{ userStats.activeUsers }}</div>
-        <div class="text-gray-500">{{ $t('activeUsers') }}</div>
-      </el-card>
-      <el-card shadow="hover" class="text-center">
-        <div class="text-3xl font-bold text-purple-600">{{ userStats.bannedUsers }}</div>
-        <div class="text-gray-500">{{ $t('bannedUsers') }}</div>
-      </el-card>
-      <el-card shadow="hover" class="text-center">
-        <div class="text-3xl font-bold text-orange-600">{{ userStats.onlineUsers }}</div>
-        <div class="text-gray-500">{{ $t('onlineUsers') }}</div>
-      </el-card>
-    </div>
-
     <!-- Users table -->
     <el-card shadow="hover" class="mb-6">
       <div class="card-header flex justify-between items-center mb-4">
@@ -120,6 +100,13 @@
         </div>
       </div>
 
+      <el-alert
+        v-if="listError"
+        :title="$t('panelOperations.usersError')"
+        type="error"
+        :closable="false"
+        class="mb-4"
+      />
       <el-table :data="users" v-loading="loading" style="width: 100%">
         <el-table-column prop="id" :label="$t('userId')" width="100" sortable></el-table-column>
         <el-table-column prop="ocid" :label="$t('ocid')" width="150"></el-table-column>
@@ -194,9 +181,7 @@
         <el-select v-model="batchAction" :placeholder="$t('selectAction')" style="width: 200px">
           <el-option :label="$t('banSelected')" value="ban"></el-option>
           <el-option :label="$t('unbanSelected')" value="unban"></el-option>
-          <el-option :label="$t('muteSelected')" value="mute"></el-option>
           <el-option :label="$t('deleteSelected')" value="delete"></el-option>
-          <el-option :label="$t('forceLogoutSelected')" value="forceLogout"></el-option>
         </el-select>
         <el-button
           type="primary"
@@ -323,6 +308,7 @@
 <script setup lang="ts">
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { useI18n } from 'vue-i18n'
 import { useGrpcStore } from '@/stores/grpc'
 import type {
   UserInfo,
@@ -336,6 +322,8 @@ import type {
 
 // Reactive state
 const loading = ref(false)
+const listError = ref(false)
+let latestRequest = 0
 const showSearch = ref(false)
 const roleDialogVisible = ref(false)
 const userDetailsDialogVisible = ref(false)
@@ -371,12 +359,6 @@ const actionForm = reactive({
 })
 
 // User statistics
-const userStats = reactive({
-  totalUsers: 0,
-  activeUsers: 0,
-  bannedUsers: 0,
-  onlineUsers: 0,
-})
 
 // Users list
 const users = ref<UserInfo[]>([])
@@ -388,6 +370,7 @@ const availableRoles = ref<{ id: bigint; name: string }[]>([])
 const userRoles = ref<{ id: bigint; name: string }[]>([])
 
 // gRPC store
+const { t } = useI18n()
 const grpcStore = useGrpcStore()
 
 // Helper functions
@@ -423,59 +406,28 @@ const getStatusText = (status: number): string => {
   }
 }
 
-// Perform user action (single user, used for batch operations)
-const performUserAction = async (
-  user: UserInfo,
-  action: string,
-  reason?: string,
-  durationUnit?: string,
-  durationValue?: number,
-) => {
-  try {
-    switch (action) {
-      case 'ban':
-        const banRequest: BanUserRequest = {
-          userId: user.id,
-          reason: reason || undefined,
-          duration:
-            durationUnit === 'permanent'
-              ? undefined
-              : {
-                  seconds: BigInt(
-                    (durationValue || 1) *
-                      (durationUnit === 'hours' ? 3600 : durationUnit === 'days' ? 86400 : 604800),
-                  ),
-                  nanos: 0,
-                },
-        }
-        await grpcStore.serverManageConn.banUser(banRequest)
-        ElMessage.success(`User ${user.userName} banned successfully`)
-        break
-      case 'unban':
-        await grpcStore.serverManageConn.unbanUser({ userId: user.id })
-        ElMessage.success(`User ${user.userName} unbanned successfully`)
-        break
-      case 'delete':
-        await grpcStore.serverManageConn.deleteAccount({ userId: user.id })
-        ElMessage.success(`User ${user.userName} deleted successfully`)
-        break
-      case 'forceLogout':
-        // ForceLogoutUser API not implemented yet
-        ElMessage.info(`Force logout for user ${user.userName} - Not implemented yet`)
-        break
-      default:
-        throw new Error(`Unknown action: ${action}`)
-    }
-  } catch (error: unknown) {
-    console.error(`${action} user error:`, error)
-    ElMessage.error(`Failed to ${action} user: server API not available`)
+async function performBatchUserAction(user: UserInfo, action: string) {
+  switch (action) {
+    case 'ban':
+      await grpcStore.serverManageConn.banUser({ userId: user.id })
+      break
+    case 'unban':
+      await grpcStore.serverManageConn.unbanUser({ userId: user.id })
+      break
+    case 'delete':
+      await grpcStore.serverManageConn.deleteAccount({ userId: user.id })
+      break
+    default:
+      throw new Error(`Unknown action: ${action}`)
   }
 }
 
 // Fetch users via gRPC
 const fetchUsers = async () => {
+  const requestId = ++latestRequest
   try {
     loading.value = true
+    listError.value = false
 
     // Build request
     const request: ListUsersRequest = {
@@ -498,29 +450,17 @@ const fetchUsers = async () => {
 
     // Try gRPC call
     const response = await grpcStore.serverManageConn.listUsers(request)
+    if (requestId !== latestRequest) return
     users.value = response.response.users || []
     totalUsers.value = response.response.totalCount || 0
-
-    // Update stats
-    updateUserStats()
-
-    ElMessage.success('Users list updated successfully')
   } catch (error) {
+    if (requestId !== latestRequest) return
+    users.value = []
     console.error('Fetch users error:', error)
-    ElMessage.error('Failed to fetch users')
+    listError.value = true
   } finally {
-    loading.value = false
+    if (requestId === latestRequest) loading.value = false
   }
-}
-
-// Update user statistics
-const updateUserStats = () => {
-  // Statistics computed from currently displayed users (paginated)
-  const displayedUsers = users.value
-  userStats.totalUsers = displayedUsers.length
-  userStats.activeUsers = displayedUsers.filter((u) => u.accountStatus === 0).length
-  userStats.bannedUsers = displayedUsers.filter((u) => u.accountStatus === 2).length
-  userStats.onlineUsers = 0 // Online count requires separate API
 }
 
 // Search handlers
@@ -737,35 +677,37 @@ const confirmAction = async () => {
 
 // Batch operations
 const executeBatchAction = async () => {
-  if (selectedUsers.value.length === 0 || !batchAction.value) return
-
+  const selection = [...selectedUsers.value]
+  const action = batchAction.value
+  if (batchLoading.value || selection.length === 0 || !action) return
   try {
-    const userNames = selectedUsers.value.map((u) => u.userName).join(', ')
     await ElMessageBox.confirm(
-      `Are you sure to ${batchAction.value} ${selectedUsers.value.length} user(s) (${userNames})?`,
-      `Confirm ${batchAction.value}`,
+      t(`panelOperations.batchConfirm.${action}`, { count: selection.length }),
+      t('actions'),
       { type: 'warning' },
     )
+  } catch {
+    return
+  }
 
-    batchLoading.value = true
-    // Execute batch action by looping through selected users
-    // Use default parameters for ban/mute (permanent, no reason)
-    for (const user of selectedUsers.value) {
-      await performUserAction(user, batchAction.value, '', 'permanent', 1)
+  batchLoading.value = true
+  let succeeded = 0
+  try {
+    for (const user of selection) {
+      try {
+        await performBatchUserAction(user, action)
+        succeeded++
+      } catch (error) {
+        console.error('Batch action failed for an item', error)
+      }
     }
-    ElMessage.success(
-      `Batch ${batchAction.value} completed for ${selectedUsers.value.length} user(s)`,
-    )
-
-    // Clear selection and refresh
+    const failed = selection.length - succeeded
+    const message = t('panelOperations.batchResult', { succeeded, failed })
+    if (failed) ElMessage.warning(message)
+    else ElMessage.success(message)
     selectedUsers.value = []
     batchAction.value = ''
-    fetchUsers()
-  } catch (error: unknown) {
-    if (error !== 'cancel') {
-      console.error('Batch action error:', error)
-      ElMessage.error('Failed to execute batch action')
-    }
+    await fetchUsers()
   } finally {
     batchLoading.value = false
   }
@@ -840,7 +782,6 @@ const exportUsers = () => {
 // Initialize on mount
 onMounted(() => {
   // Load initial data
-  updateUserStats()
   fetchUsers()
 })
 </script>

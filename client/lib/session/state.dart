@@ -242,7 +242,7 @@ class SessionNotifier extends _$SessionNotifier {
 
   void addRecords(List<UserMsg> records) {
     state = state.copyWith(
-      currentSessionRecords: [...records, ...state.currentSessionRecords],
+      currentSessionRecords: [...state.currentSessionRecords, ...records],
       recordLoadCnt: state.recordLoadCnt + 1,
     );
   }

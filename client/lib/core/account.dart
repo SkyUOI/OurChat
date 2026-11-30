@@ -110,9 +110,6 @@ class OurChatAccount extends _$OurChatAccount {
   }
 
   OurChatTime getLatestMsgTime() => _latestMsgTime;
-  void setLatestMsgTime(OurChatTime time) {
-    _latestMsgTime = time;
-  }
 
   Future<bool> getAccountInfo({bool ignoreCache = false}) async {
     final id = state.id; // Current account id
@@ -405,14 +402,19 @@ class OurChatAccount extends _$OurChatAccount {
     }
   }
 
-  void updateLatestMsgTime() {
-    var pdb = _privateDB!;
-    final id = state.id;
-    (pdb.update(
-      pdb.account,
-    )..where((u) => u.id.equals(BigInt.from(id.toInt())))).write(
-      db.AccountCompanion(latestMsgTime: Value(_latestMsgTime.datetime)),
-    );
+  Future<void> updateLatestMsgTime(OurChatTime time) async {
+    if (!time.datetime.isAfter(_latestMsgTime.datetime)) return;
+    final pdb = _privateDB!;
+    final id = BigInt.from(state.id.toInt());
+    await (pdb.update(pdb.account)..where(
+          (u) =>
+              u.id.equals(id) &
+              u.latestMsgTime.isSmallerThanValue(time.datetime),
+        ))
+        .write(db.AccountCompanion(latestMsgTime: Value(time.datetime)));
+    if (time.datetime.isAfter(_latestMsgTime.datetime)) {
+      _latestMsgTime = time;
+    }
   }
 
   String avatarUrl() {

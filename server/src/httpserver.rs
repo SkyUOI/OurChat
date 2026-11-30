@@ -169,10 +169,27 @@ impl HttpServer {
         let mut index_html_path = shared_data.cfg().http_cfg.web_panel.dist_path.clone();
         index_html_path.push("index.html");
         let resources_path = shared_data.cfg().http_cfg.web_panel.dist_path.clone();
-        let panel = axum::Router::new().nest_service(
+        let mut panel = axum::Router::new().nest_service(
             "/panel",
             tower_http::services::ServeDir::new(&resources_path),
         );
+        for page in [
+            "login",
+            "dashboard",
+            "services",
+            "monitor",
+            "logs",
+            "users",
+            "sessions",
+            "config",
+            "announcements",
+            "settings",
+        ] {
+            panel = panel.route_service(
+                &format!("/panel/{page}"),
+                tower_http::services::ServeFile::new(&index_html_path),
+            );
+        }
 
         let mut router: axum::Router =
             axum::Router::new().nest("/v1", v1.with_state((db_pool.clone(), shared_data.clone())));
@@ -621,15 +638,19 @@ async fn maintaining_middleware(
     request: Request,
     next: Next,
 ) -> Response {
-    let path = request.uri().path().to_string();
+    let path = request.uri().path();
 
     // Allow SetServerStatus to bypass maintaining check (for exiting maintenance mode)
     // Also allow /health or /status endpoints
     let allowed_paths = [
         "/service.server_manage.v1.ServerManageService/SetServerStatus",
+        "/service.server_manage.v1.ServerManageService/GetPanelStatus",
+        "/service.server_manage.v1.ServerManageService/ListAuditEvents",
+        "/service.auth.v1.AuthService/Auth",
+        "/service.basic.v1.BasicService/GetServerInfo",
         "/v1/status",
     ];
-    let is_allowed = allowed_paths.iter().any(|p| path.contains(p));
+    let is_allowed = allowed_paths.contains(&path);
 
     if is_allowed {
         return next.run(request).await;
