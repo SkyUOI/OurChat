@@ -5,7 +5,7 @@ version: 0.1.0
 
 environment:
   sdk: ^3.8.0
-  flutter: ">=3.47.0"
+  flutter: ">=3.50.0"
 
 dependencies:
   flutter:
@@ -27,7 +27,7 @@ dependencies:
   hashlib: ^2.2.0
   cached_network_image: ^4.0.7
   window_manager: ^0.5.1
-  tray_manager: ^0.8.3
+  tray_manager: ^0.9.1
   flutter_local_notifications: ^23.0.4
   # wait for PR
   # flutter_markdown_plus: ^1.0.5
