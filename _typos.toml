@@ -6,4 +6,6 @@ extend-exclude = [
     "*.csr",
     "client/web/drift_worker.js",
     "client/web/drift_worker.min.js",
+    # Generated from upstream Unicode CLDR annotations.
+    "client/lib/session/emoji_annotations.dart",
 ]

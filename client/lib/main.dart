@@ -20,6 +20,7 @@ import 'package:ourchat/core/platform.dart';
 import 'package:ourchat/core/secret_store.dart';
 import 'package:ourchat/core/tray.dart';
 import 'package:ourchat/home.dart';
+import 'package:ourchat/session/emoji_annotations.dart' show cldrEmojiLicense;
 import 'package:shared_preferences/shared_preferences.dart';
 // Conditionally import desktop-specific packages only when not on web
 import 'package:flutter_single_instance/flutter_single_instance.dart'
@@ -140,6 +141,9 @@ void stopFlashTray() {
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  LicenseRegistry.addLicense(() async* {
+    yield const LicenseEntryWithLineBreaks(['Unicode CLDR'], cldrEmojiLicense);
+  });
   // Flutter web renders to canvas, so the DOM has no useful accessibility
   // tree until semantics are enabled. Opt in via ?semantics=1 so automated
   // browser tooling (ARIA snapshots, screen readers) can drive the UI.

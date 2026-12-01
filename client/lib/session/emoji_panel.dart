@@ -1,19 +1,20 @@
 import 'package:flutter/material.dart';
-import 'package:ourchat/main.dart';
+import 'package:ourchat/l10n/app_localizations.dart';
 
+import 'emoji_annotations.dart';
 import 'sticker_panel.dart';
 
 /// Hand-written emoji picker panel (issue #248), extended with a stickers
 /// tab holding the user's private collection (issue #147).
 ///
-/// Uses only plain Unicode constants so it works on every platform,
-/// including web, without any third-party emoji package. When
+/// Inserts plain Unicode on every platform. When
 /// [onStickerSelected] is null (e.g. in tests) the panel stays emoji-only.
 class EmojiPanel extends StatefulWidget {
   const EmojiPanel({
     super.key,
     required this.onEmojiSelected,
     this.onStickerSelected,
+    this.recentEmoji = const [],
   });
 
   /// Called every time the user taps an emoji. The panel stays open so
@@ -23,25 +24,28 @@ class EmojiPanel extends StatefulWidget {
   /// Called with the server-side file key of the tapped sticker (issue #147).
   final ValueChanged<String>? onStickerSelected;
 
+  final List<String> recentEmoji;
+
   @override
   State<EmojiPanel> createState() => _EmojiPanelState();
 }
 
 class _EmojiPanelState extends State<EmojiPanel> {
-  int _categoryIndex = 0;
+  final _search = TextEditingController();
+  final _categoryScroll = ScrollController();
+  late int _categoryIndex = widget.recentEmoji.isEmpty ? 0 : -1;
 
-  List<String> _categoryLabels() => [
-    l10n.emojiCategorySmileys,
-    l10n.emojiCategoryPeople,
-    l10n.emojiCategoryAnimals,
-    l10n.emojiCategoryFood,
-    l10n.emojiCategoryActivities,
-    l10n.emojiCategoryObjects,
-  ];
+  @override
+  void dispose() {
+    _search.dispose();
+    _categoryScroll.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final emojiView = _buildEmojiView();
+    final l10n = AppLocalizations.of(context)!;
+    final emojiView = _buildEmojiView(l10n);
     if (widget.onStickerSelected == null) {
       // Emoji-only panel (tests, or callers that cannot send stickers).
       return Material(elevation: 0, child: emojiView);
@@ -75,64 +79,131 @@ class _EmojiPanelState extends State<EmojiPanel> {
     );
   }
 
-  Widget _buildEmojiView() {
-    final labels = _categoryLabels();
-    final emojis = emojiCategories[_categoryIndex];
+  Widget _buildEmojiView(AppLocalizations l10n) {
+    final labels = [
+      l10n.emojiCategorySmileys,
+      l10n.emojiCategoryPeople,
+      l10n.emojiCategoryAnimals,
+      l10n.emojiCategoryFood,
+      l10n.emojiCategoryActivities,
+      l10n.emojiCategoryObjects,
+    ];
+    final search = _search.text.trim().toLowerCase();
+    final query = emojiAnnotationKey(search);
+    final searching = search.isNotEmpty;
+    final emojis = searching
+        ? emojiCategories
+              .expand((category) => category)
+              .where((emoji) {
+                final key = emojiAnnotationKey(emoji);
+                final annotation = emojiAnnotations[key];
+                return key == query ||
+                    (query.isNotEmpty &&
+                        (annotation?.searchText.contains(query) ?? false));
+              })
+              .toSet()
+              .toList()
+        : _categoryIndex < 0
+        ? widget.recentEmoji
+        : emojiCategories[_categoryIndex];
+
     return Column(
-      mainAxisSize: MainAxisSize.min,
       children: [
-        SizedBox(
-          height: 36,
-          child: ListView.builder(
-            scrollDirection: Axis.horizontal,
-            itemCount: labels.length,
-            itemBuilder: (context, index) {
-              final selected = index == _categoryIndex;
-              return Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 2.0),
-                child: ChoiceChip(
-                  label: Text(
-                    labels[index],
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                  selected: selected,
-                  onSelected: (_) => setState(() => _categoryIndex = index),
-                  visualDensity: VisualDensity.compact,
-                ),
-              );
-            },
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+          child: TextField(
+            controller: _search,
+            autocorrect: false,
+            enableSuggestions: false,
+            onChanged: (_) => setState(() {}),
+            textInputAction: TextInputAction.search,
+            decoration: InputDecoration(
+              labelText: l10n.emojiSearch,
+              isDense: true,
+              prefixIcon: const Icon(Icons.search),
+              suffixIcon: _search.text.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: l10n.emojiClearSearch,
+                      icon: const Icon(Icons.clear),
+                      onPressed: () => setState(_search.clear),
+                    ),
+            ),
           ),
         ),
+        if (!searching)
+          SizedBox(
+            height: 48,
+            child: Scrollbar(
+              controller: _categoryScroll,
+              thumbVisibility: true,
+              child: ListView(
+                controller: _categoryScroll,
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.only(bottom: 4),
+                children: [
+                  if (widget.recentEmoji.isNotEmpty)
+                    _categoryChip(l10n.emojiRecent, -1),
+                  for (var index = 0; index < labels.length; index++)
+                    _categoryChip(labels[index], index),
+                ],
+              ),
+            ),
+          ),
         const Divider(height: 1),
         Expanded(
-          child: GridView.builder(
-            padding: const EdgeInsets.all(4.0),
-            gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-              maxCrossAxisExtent: 44,
-              mainAxisSpacing: 2,
-              crossAxisSpacing: 2,
-            ),
-            itemCount: emojis.length,
-            itemBuilder: (context, index) {
-              final emoji = emojis[index];
-              return InkWell(
-                borderRadius: BorderRadius.circular(6),
-                onTap: () => widget.onEmojiSelected(emoji),
-                child: Center(
-                  child: Text(
-                    emoji,
-                    style: const TextStyle(fontSize: 24),
-                    textScaler: TextScaler.noScaling,
+          child: emojis.isEmpty
+              ? Center(child: Text(l10n.emojiNoResults))
+              : GridView.builder(
+                  key: ValueKey((query, _categoryIndex)),
+                  padding: const EdgeInsets.all(4),
+                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                    maxCrossAxisExtent: 52,
+                    mainAxisExtent: 48,
                   ),
+                  itemCount: emojis.length,
+                  itemBuilder: (context, index) {
+                    final emoji = emojis[index];
+                    final annotation =
+                        emojiAnnotations[emojiAnnotationKey(emoji)];
+                    final name = l10n.localeName.startsWith('zh')
+                        ? annotation?.chineseName
+                        : annotation?.englishName;
+                    return Tooltip(
+                      message: name ?? emoji,
+                      child: Semantics(
+                        button: true,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(6),
+                          onTap: () => widget.onEmojiSelected(emoji),
+                          child: Center(
+                            child: Text(
+                              emoji,
+                              style: const TextStyle(fontSize: 24),
+                              textScaler: TextScaler.noScaling,
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
                 ),
-              );
-            },
-          ),
         ),
       ],
     );
   }
+
+  Widget _categoryChip(String label, int index) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 2),
+    child: ChoiceChip(
+      label: Text(label),
+      selected: index == _categoryIndex,
+      onSelected: (_) => setState(() => _categoryIndex = index),
+      visualDensity: VisualDensity.compact,
+    ),
+  );
 }
+
 // ─── Hard-coded emoji data ───────────────────────────────────────────────────
 // Common Unicode emoji grouped by category. Kept as plain strings (mostly
 // single code points) so they render everywhere, including the web build.

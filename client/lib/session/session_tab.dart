@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:fixnum/fixnum.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:grpc/grpc.dart' as grpc;
 import 'package:http/http.dart' as http;
@@ -24,6 +26,7 @@ import 'package:ourchat/service/ourchat/session/set_session_info/v1/set_session_
 import 'package:ourchat/service/ourchat/upload/v1/upload.pb.dart';
 import 'empty_tab.dart';
 import 'emoji_panel.dart';
+import 'recent_emoji.dart';
 import 'sticker_panel.dart' show sendStickerMessage;
 import 'session_record.dart';
 import 'state.dart';
@@ -40,21 +43,102 @@ class SessionTab extends ConsumerStatefulWidget {
 }
 
 class _SessionTabState extends ConsumerState<SessionTab> {
-  TextEditingController controller = TextEditingController();
-  GlobalKey<FormState> inputBoxKey = GlobalKey<FormState>();
+  final controller = TextEditingController();
+  final _composerFormKey = GlobalKey<FormState>();
+  final inputBoxKey = GlobalKey<FormState>();
   bool emojiPanelVisible = false;
+  final _emojiButtonFocus = FocusNode();
+  final _emojiPanelFocus = FocusNode(skipTraversal: true);
+
+  void _toggleEmojiPanel() {
+    if (emojiPanelVisible) {
+      _closeEmojiPanel();
+      return;
+    }
+    setState(() => emojiPanelVisible = true);
+    if (_emojiButtonFocus.hasFocus) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && emojiPanelVisible) _emojiPanelFocus.requestFocus();
+      });
+    }
+  }
+
+  void _closeEmojiPanel() {
+    if (emojiPanelVisible) setState(() => emojiPanelVisible = false);
+  }
 
   @override
   void dispose() {
     controller.dispose();
+    _emojiButtonFocus.dispose();
+    _emojiPanelFocus.dispose();
     super.dispose();
   }
 
-  /// Append a picked emoji to the draft and keep `inputTextProvider` in
-  /// sync so the translucent preview bubble updates too.
   void _insertEmoji(String emoji) {
-    controller.text = "${controller.text}$emoji";
-    ref.read(inputTextProvider.notifier).setText(controller.text);
+    final value = controller.value;
+    final selection = value.selection;
+    final validSelection =
+        selection.isValid && selection.end <= value.text.length;
+    final start = validSelection ? selection.start : value.text.length;
+    final end = validSelection ? selection.end : value.text.length;
+    final text = value.text.replaceRange(start, end, emoji);
+    controller.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: start + emoji.length),
+    );
+    ref.read(inputTextProvider.notifier).setText(text);
+    final account = ref.read(activeAccountProvider);
+    if (account != null) {
+      final store = ref.read(recentEmojiStoreProvider);
+      unawaited(store.record(account, emoji));
+      setState(() {});
+    }
+  }
+
+  Widget _buildEmojiPanel(
+    BoxConstraints constraints,
+    List<String> recentEmoji,
+  ) {
+    const minimumContentHeight = 216.0;
+    const previewHeight = 52.0;
+    final available = constraints.maxHeight;
+    final minimumPanelHeight = available.clamp(0.0, minimumContentHeight);
+    final panelHeight = (available - previewHeight)
+        .clamp(minimumPanelHeight, 300.0)
+        .toDouble();
+    final panel = Focus(
+      focusNode: _emojiPanelFocus,
+      child: SizedBox(
+        height: panelHeight.clamp(minimumContentHeight, 300.0).toDouble(),
+        child: EmojiPanel(
+          onEmojiSelected: _insertEmoji,
+          onStickerSelected: _sendSticker,
+          recentEmoji: recentEmoji,
+        ),
+      ),
+    );
+
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: SizedBox(
+        width: constraints.maxWidth > 600 ? 480 : double.infinity,
+        height: panelHeight,
+        child: TextFieldTapRegion(
+          child: Card(
+            margin: EdgeInsets.zero,
+            clipBehavior: Clip.antiAlias,
+            child: SingleChildScrollView(
+              primary: false,
+              physics: panelHeight < minimumContentHeight
+                  ? const ClampingScrollPhysics()
+                  : const NeverScrollableScrollPhysics(),
+              child: panel,
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   /// Send a collected sticker (issue #147): the file already lives on the
@@ -72,8 +156,12 @@ class _SessionTabState extends ConsumerState<SessionTab> {
       sessionId: sid,
       fileKey: fileKey,
     );
-    if (sent && mounted) {
-      setState(() => emojiPanelVisible = false);
+    if (sent &&
+        mounted &&
+        ref.read(sessionProvider).currentSessionId == sid &&
+        ref.read(activeServerIdProvider) == serverId &&
+        ref.read(activeAccountIdProvider) == accountId) {
+      _closeEmojiPanel();
     }
   }
 
@@ -389,7 +477,6 @@ class _SessionTabState extends ConsumerState<SessionTab> {
   Widget build(BuildContext context) {
     var sessionState = ref.watch(sessionProvider);
     var quoteTarget = ref.watch(quoteTargetProvider);
-    var key = GlobalKey<FormState>();
 
     // Keep the TextEditingController in sync when the draft is reset from
     // outside the widget (e.g. opening another session or leaving the tab
@@ -401,40 +488,34 @@ class _SessionTabState extends ConsumerState<SessionTab> {
       }
     });
 
-    return Form(
-      key: key,
+    ref.listen(
+      sessionProvider.select((state) => state.currentSessionId),
+      (_, _) => _closeEmojiPanel(),
+    );
+    ref.listen(activeAccountProvider, (_, _) => _closeEmojiPanel());
+
+    final account = emojiPanelVisible ? ref.watch(activeAccountProvider) : null;
+    final recentEmoji = account == null
+        ? const <String>[]
+        : ref.watch(recentEmojiStoreProvider).forAccount(account);
+
+    final form = Form(
+      key: _composerFormKey,
       child: Column(
-        mainAxisSize: MainAxisSize.max,
-        mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Expanded(
-            child: cardWithPadding(const SessionRecord()),
-          ), // Chat records
+            child: LayoutBuilder(
+              builder: (context, constraints) => Column(
+                children: [
+                  Expanded(child: cardWithPadding(const SessionRecord())),
+                  if (emojiPanelVisible && constraints.maxHeight > 0)
+                    _buildEmojiPanel(constraints, recentEmoji),
+                ],
+              ),
+            ),
+          ),
           _buildVoteBanner(sessionState),
           if (quoteTarget != null) _buildQuoteBanner(quoteTarget),
-          if (emojiPanelVisible)
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final isDesktop = constraints.maxWidth > 600;
-                return Align(
-                  alignment: Alignment.centerLeft,
-                  child: SizedBox(
-                    height: 280,
-                    width: isDesktop ? 480 : double.infinity,
-                    child: Card(
-                      margin: const EdgeInsets.fromLTRB(10, 4, 10, 0),
-                      child: Padding(
-                        padding: const EdgeInsets.all(6.0),
-                        child: EmojiPanel(
-                          onEmojiSelected: _insertEmoji,
-                          onStickerSelected: _sendSticker,
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
           Row(
             children: [
               Expanded(
@@ -618,11 +699,7 @@ class _SessionTabState extends ConsumerState<SessionTab> {
                             ref.read(inputTextProvider.notifier).setText("");
                             ref.read(sessionProvider.notifier).resetInputArea();
                             ref.read(quoteTargetProvider.notifier).clear();
-                            if (emojiPanelVisible) {
-                              setState(() {
-                                emojiPanelVisible = false;
-                              });
-                            }
+                            _closeEmojiPanel();
                           },
                           onChanged: (value) {
                             ref.read(inputTextProvider.notifier).setText(value);
@@ -675,20 +752,20 @@ class _SessionTabState extends ConsumerState<SessionTab> {
                     },
                     icon: Icon(Icons.add),
                   ),
-                  IconButton(
-                    tooltip: l10n.emoji,
-                    onPressed: () {
-                      setState(() {
-                        emojiPanelVisible = !emojiPanelVisible;
-                      });
-                    },
-                    icon: Icon(Icons.emoji_emotions),
+                  TextFieldTapRegion(
+                    child: IconButton(
+                      focusNode: _emojiButtonFocus,
+                      tooltip: l10n.emoji,
+                      isSelected: emojiPanelVisible,
+                      onPressed: _toggleEmojiPanel,
+                      icon: const Icon(Icons.emoji_emotions),
+                    ),
                   ),
                   ElevatedButton.icon(
                     style: AppStyles.defaultButtonStyle,
                     onPressed: () {
-                      if (key.currentState!.validate()) {
-                        key.currentState!.save();
+                      if (_composerFormKey.currentState!.validate()) {
+                        _composerFormKey.currentState!.save();
                       }
                     },
                     label: Text(l10n.send),
@@ -700,6 +777,16 @@ class _SessionTabState extends ConsumerState<SessionTab> {
           ),
         ],
       ),
+    );
+    return CallbackShortcuts(
+      bindings: {
+        if (emojiPanelVisible)
+          const SingleActivator(LogicalKeyboardKey.escape): () {
+            _closeEmojiPanel();
+            _emojiButtonFocus.requestFocus();
+          },
+      },
+      child: form,
     );
   }
 }

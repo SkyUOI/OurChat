@@ -607,6 +607,10 @@
     "@emoji": {
         "description": "Emoji picker toggle button"
     },
+    "emojiSearch": "Search emoji",
+    "emojiClearSearch": "Clear emoji search",
+    "emojiRecent": "Recently used",
+    "emojiNoResults": "No emoji found",
     "emojiCategorySmileys": "Smileys",
     "@emojiCategorySmileys": {
         "description": "Emoji picker category: smileys & emotions"
