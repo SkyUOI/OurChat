@@ -412,7 +412,7 @@ class FriendRequestDialog extends ConsumerWidget {
       var event =
           await (db.select(db.record)..where(
                 (u) => u.eventId.equals(
-                  BigInt.from(eventObj.resultEventId!.toInt()),
+                  BigInt.parse(eventObj.resultEventId!.toString()),
                 ),
               ))
               .getSingle();

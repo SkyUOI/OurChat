@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'package:fixnum/fixnum.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -24,9 +23,9 @@ import 'package:ourchat/home.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 // Conditionally import desktop-specific packages only when not on web
 import 'package:flutter_single_instance/flutter_single_instance.dart'
-    if (dart.library.html) 'package:ourchat/core/stubs/flutter_single_instance.dart';
+    if (dart.library.js_interop) 'package:ourchat/core/stubs/flutter_single_instance.dart';
 import 'package:window_manager/window_manager.dart'
-    if (dart.library.html) 'package:ourchat/core/stubs/window_manager_stub.dart';
+    if (dart.library.js_interop) 'package:ourchat/core/stubs/window_manager_stub.dart';
 
 import 'dart:core';
 import 'dart:async';
@@ -39,14 +38,14 @@ final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>();
 
 /// Announcement event ids for which a dialog has already been shown, so the
 /// same announcement never pops up twice.
-final Set<int> shownAnnouncementEventIds = {};
+final Set<Int64> shownAnnouncementEventIds = {};
 
 /// Show an [AlertDialog] for a freshly received [AnnouncementResponseEvent]
 /// when the app is in the foreground. A no-op when the same announcement was
 /// already shown, when the app is backgrounded, or before the navigator is
 /// mounted.
 void maybeShowAnnouncementDialog(AnnouncementResponseEvent event) {
-  final eventId = event.eventId?.toInt();
+  final eventId = event.eventId;
   if (eventId == null) return;
   if (!shownAnnouncementEventIds.add(eventId)) {
     // Already shown once — never repeat the same announcement.
@@ -164,23 +163,23 @@ void main() async {
       await windowManager.show();
     });
   }
-  final prefs = await SharedPreferencesWithCache.create(
-    cacheOptions: const SharedPreferencesWithCacheOptions(),
-  );
-  var config = OurChatConfig.defaults.copyWith(prefsWithCache: prefs);
-  // load from prefs if available
-  final stored = prefs.getString('config');
-  if (stored != null) {
-    final loaded = OurChatConfig.fromJson(jsonDecode(stored));
+  SharedPreferencesWithCache? prefs;
+  var config = OurChatConfig.defaults;
+  try {
+    prefs = await SharedPreferencesWithCache.create(
+      cacheOptions: const SharedPreferencesWithCacheOptions(),
+    );
+    final stored = prefs.getString('config');
+    final loaded = OurChatConfig.restore(stored);
     config = loaded.copyWith(
       prefsWithCache: prefs,
-      // ensure at least one server exists
       servers: loaded.servers.isNotEmpty
           ? loaded.servers
           : OurChatConfig.defaults.servers,
     );
-  } else {
-    config.saveConfig(); // persist defaults on first launch
+    if (stored == null) await config.saveConfig();
+  } catch (error) {
+    debugPrint('Could not open saved settings (${error.runtimeType})');
   }
   // Hand the loaded config (with its prefs handle) to the provider tree, see
   // `primeConfig` in core/config.dart.
@@ -369,8 +368,8 @@ class _MainAppState extends ConsumerState<MainApp>
                   );
                 });
               } else {
-                WidgetsBinding.instance.addPostFrameCallback((_) async {
-                  await connectToOfficialServer(ref);
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  unawaited(connectToOfficialServer(ref));
                   if (context.mounted) {
                     Navigator.push(
                       context,
@@ -484,7 +483,7 @@ void switchActive(WidgetRef ref, AccountKey key) {
   ref.read(thisAccountIdProvider.notifier).setAccountId(inst.accountId);
   ref
       .read(configProvider.notifier)
-      .setActiveAccount(key.serverId, key.accountId.toInt());
+      .setActiveAccount(key.serverId, key.accountId.toString());
   // Attention signals belong to the previously focused account: clear them so
   // stale notifications/flashes do not leak across the switch (issue #199).
   unawaited(ref.read(ourChatNotificationServiceProvider).cancelAll());
@@ -506,7 +505,11 @@ Future<bool> connectToOfficialServer(WidgetRef ref) async {
   final server = OurChatServer(sc.host, sc.port, isTLS);
   ref.read(ourChatServerProvider.notifier).update(server);
   final res = await server.getServerInfo();
-  if (res != okStatusCode) return false;
+  if (res != okStatusCode ||
+      !ref.context.mounted ||
+      !identical(ref.read(ourChatServerProvider), server)) {
+    return false;
+  }
   warnOnIncompatibleServer(server);
   ref
       .read(configProvider.notifier)
@@ -577,7 +580,7 @@ class _AutoLoginState extends ConsumerState<AutoLogin> {
   /// Login one saved account, building its runtime instance + event system.
   /// Returns true on success. Serialized by the caller to avoid racing the
   /// shared auth state.
-  Future<bool> _loginOne(SavedAccount acc, OurChatConfig cfg) async {
+  Future<AccountKey?> _loginOne(SavedAccount acc, OurChatConfig cfg) async {
     final sc = cfg.servers.firstWhere(
       (s) => s.uniqueIdentifier == acc.serverId,
       orElse: () => ServerConfig(host: 'skyuoi.org', port: 7777),
@@ -586,14 +589,14 @@ class _AutoLoginState extends ConsumerState<AutoLogin> {
     final connectRes = await server.getServerInfo();
     if (connectRes != okStatusCode) {
       logger.w("auto-login: failed to connect to ${sc.host}:${sc.port}");
-      return false;
+      return null;
     }
     warnOnIncompatibleServer(server);
     final serverId = server.uniqueIdentifier!;
     final accountIdent = acc.email ?? acc.ocid;
-    if (accountIdent == null) return false;
+    if (accountIdent == null) return null;
     final password = await SecretStore.readCredential(serverId, accountIdent);
-    if (password == null || password.isEmpty) return false;
+    if (password == null || password.isEmpty) return null;
 
     String? email, ocid;
     if (accountIdent.contains('@')) {
@@ -605,9 +608,15 @@ class _AutoLoginState extends ConsumerState<AutoLogin> {
     final ok = await ref
         .read(authProvider.notifier)
         .login(password: password, email: email, ocid: ocid, server: server);
-    if (!ok) return false;
+    if (!ok) return null;
     final accountId = ref.read(authProvider).accountId!;
     logger.i("auto-login successful, account ID: $accountId");
+
+    if (serverId == acc.serverId && accountId.toString() != acc.accountId) {
+      ref
+          .read(configProvider.notifier)
+          .removeSavedAccount(acc.serverId, acc.accountId);
+    }
 
     final newPrivateDB = database.OurChatDatabase(serverId, accountId);
     final instance = OurChatInstance(
@@ -623,7 +632,7 @@ class _AutoLoginState extends ConsumerState<AutoLogin> {
         .upsertSavedAccount(
           SavedAccount(
             serverId: serverId,
-            accountId: accountId.toInt(),
+            accountId: accountId.toString(),
             ocid: acc.ocid ?? ref.read(authProvider).ocid,
             email: acc.email ?? email,
             avatarKey: acc.avatarKey,
@@ -632,13 +641,13 @@ class _AutoLoginState extends ConsumerState<AutoLogin> {
           ),
         );
 
+    await ref
+        .read(ourChatAccountProvider(serverId, accountId).notifier)
+        .getAccountInfo();
     ref
         .read(ourChatEventSystemProvider(serverId, accountId).notifier)
         .listenEvents();
-    ref
-        .read(ourChatAccountProvider(serverId, accountId).notifier)
-        .getAccountInfo();
-    return true;
+    return instance.key;
   }
 
   Future<void> autoLogin(BuildContext context) async {
@@ -659,9 +668,10 @@ class _AutoLoginState extends ConsumerState<AutoLogin> {
 
     // Serial login (avoids racing the shared auth state), building one live
     // instance per account.
-    final successes = <SavedAccount>[];
+    final successes = <SavedAccount, AccountKey>{};
     for (final acc in autoAccounts) {
-      if (await _loginOne(acc, cfg)) successes.add(acc);
+      final key = await _loginOne(acc, cfg);
+      if (key != null) successes[acc] = key;
     }
 
     if (successes.isEmpty) {
@@ -680,13 +690,13 @@ class _AutoLoginState extends ConsumerState<AutoLogin> {
 
     // Choose the active account: the config-preferred one if it succeeded,
     // otherwise the first success.
-    final active = successes.firstWhere(
+    final active = successes.keys.firstWhere(
       (a) =>
           a.serverId == cfg.activeServerId &&
           a.accountId == cfg.activeAccountId,
-      orElse: () => successes.first,
+      orElse: () => successes.keys.first,
     );
-    switchActive(ref, AccountKey(active.serverId, Int64(active.accountId)));
+    switchActive(ref, successes[active]!);
 
     if (context.mounted) {
       Navigator.pushReplacement(

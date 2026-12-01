@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'dart:convert';
 import 'package:drift/drift.dart' hide JsonKey;
 import 'package:fixnum/fixnum.dart';
@@ -136,7 +137,7 @@ class OurChatSession extends _$OurChatSession {
         await (publicDB.select(publicDB.publicSession)..where(
               (u) =>
                   u.serverId.equals(_serverId) &
-                  u.sessionId.equals(BigInt.from(sessionId.toInt())),
+                  u.sessionId.equals(BigInt.parse(sessionId.toString())),
             ))
             .getSingleOrNull();
     bool publicNeedUpdate = false, privateNeedUpdate = false;
@@ -200,11 +201,18 @@ class OurChatSession extends _$OurChatSession {
     }
     var pDB = _privateDB!;
     var localSessionPrivateData =
-        await (pDB.select(
-              pDB.session,
-            )..where((u) => u.sessionId.equals(BigInt.from(sessionId.toInt()))))
+        await (pDB.select(pDB.session)..where(
+              (u) => u.sessionId.equals(BigInt.parse(sessionId.toString())),
+            ))
             .getSingleOrNull();
-    if (localSessionPrivateData == null && isActiveMember) {
+    if (isActiveMember &&
+        (localSessionPrivateData == null ||
+            (kIsWeb &&
+                ((jsonDecode(localSessionPrivateData.members) as List).any(
+                      (id) => id is! String,
+                    ) ||
+                    (jsonDecode(localSessionPrivateData.roles) as Map).values
+                        .any((id) => id is! String))))) {
       privateNeedUpdate = true;
     }
     if (privateNeedUpdate) {
@@ -217,7 +225,7 @@ class OurChatSession extends _$OurChatSession {
       // get from local db
       var localSessionPrivateData =
           await (pDB.select(pDB.session)..where(
-                (u) => u.sessionId.equals(BigInt.from(sessionId.toInt())),
+                (u) => u.sessionId.equals(BigInt.parse(sessionId.toString())),
               ))
               .getSingle();
       var jsonMembers = jsonDecode(localSessionPrivateData.members);
@@ -269,7 +277,7 @@ class OurChatSession extends _$OurChatSession {
               .insert(
                 db.PublicSessionData(
                   serverId: _serverId,
-                  sessionId: BigInt.from(sessionId.toInt()),
+                  sessionId: BigInt.parse(sessionId.toString()),
                   name: res.name,
                   createdTime: OurChatTime.fromTimestamp(
                     res.createdTime,
@@ -335,18 +343,16 @@ class OurChatSession extends _$OurChatSession {
           // continue
         }
 
-        var intMembers = [];
-        for (int i = 0; i < mems.length; i++) {
-          intMembers.add(mems[i].toInt());
-        }
-        var intRoles = <String, dynamic>{};
-        rols.forEach((key, value) => intRoles[key.toString()] = value.toInt());
+        final intMembers = mems.map((id) => id.toString()).toList();
+        final intRoles = rols.map(
+          (key, value) => MapEntry(key.toString(), value.toString()),
+        );
         if (localSessionPrivateData == null) {
           pDB
               .into(pDB.session)
               .insert(
                 db.SessionData(
-                  sessionId: BigInt.from(sessionId.toInt()),
+                  sessionId: BigInt.parse(sessionId.toString()),
                   members: jsonEncode(intMembers),
                   roles: jsonEncode(intRoles),
                   myPermissions: jsonEncode(myPerms),
@@ -354,7 +360,7 @@ class OurChatSession extends _$OurChatSession {
               );
         } else {
           (pDB.update(pDB.session)..where(
-                (u) => u.sessionId.equals(BigInt.from(sessionId.toInt())),
+                (u) => u.sessionId.equals(BigInt.parse(sessionId.toString())),
               ))
               .write(
                 db.SessionCompanion(

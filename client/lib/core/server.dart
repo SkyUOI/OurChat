@@ -75,20 +75,23 @@ class OurChatServer {
     );
   }
 
+  static const _probeTimeout = Duration(seconds: 8);
+
   static Future<bool> tlsEnabled(String host, int port) async {
+    final channel = GrpcOrGrpcWebClientChannel.toSingleEndpoint(
+      host: host,
+      port: port,
+      transportSecure: true,
+    );
     try {
-      var channel = GrpcOrGrpcWebClientChannel.toSingleEndpoint(
-        host: host,
-        port: port,
-        transportSecure: true,
-      );
-      var stub = BasicServiceClient(channel);
-      await stub.ping(PingRequest());
+      await BasicServiceClient(
+        channel,
+      ).ping(PingRequest(), options: CallOptions(timeout: _probeTimeout));
       return true;
-    } on GrpcError catch (e) {
-      if (e.code == unavailableStatusCode &&
-          e.message!.contains("HandshakeException")) {}
+    } on GrpcError {
       return false;
+    } finally {
+      await channel.shutdown();
     }
   }
 
@@ -96,11 +99,17 @@ class OurChatServer {
     BasicServiceClient stub = BasicServiceClient(channel);
     try {
       int beginTime = DateTime.now().millisecondsSinceEpoch;
-      var _ = await stub.ping(PingRequest());
+      await stub.ping(
+        PingRequest(),
+        options: CallOptions(timeout: _probeTimeout),
+      );
       int endTime = DateTime.now().millisecondsSinceEpoch;
       ping = endTime - beginTime;
 
-      var res = await stub.getServerInfo(GetServerInfoRequest());
+      var res = await stub.getServerInfo(
+        GetServerInfoRequest(),
+        options: CallOptions(timeout: _probeTimeout),
+      );
       serverStatus = res.status;
       uniqueIdentifier = res.uniqueIdentifier;
       serverVersion = res.serverVersion;

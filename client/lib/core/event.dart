@@ -43,25 +43,26 @@ class OurChatEvent {
 
   Future saveToDB(OurChatDatabase privateDB) async {
     var result =
-        await (privateDB.select(privateDB.record)
-              ..where((u) => u.eventId.equals(BigInt.from(eventId!.toInt()))))
+        await (privateDB.select(privateDB.record)..where(
+              (u) => u.eventId.equals(BigInt.parse(eventId!.toString())),
+            ))
             .getSingleOrNull();
     if (result != null) {
-      await (privateDB.update(
-        privateDB.record,
-      )..where((u) => u.eventId.equals(BigInt.from(eventId!.toInt())))).write(
-        RecordCompanion(
-          eventId: Value(BigInt.from(eventId!.toInt())),
-          eventType: Value(eventType!),
-          sender: Value(BigInt.from(senderId!.toInt())),
-          sessionId: Value(
-            sessionId == null ? null : BigInt.from(sessionId!.toInt()),
-          ),
-          time: Value(sendTime!.datetime),
-          data: Value(jsonEncode(data)),
-          read: Value((read ? 1 : 0)),
-        ),
-      );
+      await (privateDB.update(privateDB.record)
+            ..where((u) => u.eventId.equals(BigInt.parse(eventId!.toString()))))
+          .write(
+            RecordCompanion(
+              eventId: Value(BigInt.parse(eventId!.toString())),
+              eventType: Value(eventType!),
+              sender: Value(BigInt.parse(senderId!.toString())),
+              sessionId: Value(
+                sessionId == null ? null : BigInt.parse(sessionId!.toString()),
+              ),
+              time: Value(sendTime!.datetime),
+              data: Value(jsonEncode(data)),
+              read: Value((read ? 1 : 0)),
+            ),
+          );
       return;
     }
     // Not present: store the message in the database
@@ -69,12 +70,12 @@ class OurChatEvent {
         .into(privateDB.record)
         .insert(
           RecordData(
-            eventId: BigInt.from(eventId!.toInt()),
+            eventId: BigInt.parse(eventId!.toString()),
             eventType: eventType!,
-            sender: BigInt.from(senderId!.toInt()),
+            sender: BigInt.parse(senderId!.toString()),
             sessionId: sessionId == null
                 ? null
-                : BigInt.from(sessionId!.toInt()),
+                : BigInt.parse(sessionId!.toString()),
             time: sendTime!.datetime,
             data: jsonEncode(data),
             read: (read ? 1 : 0),
@@ -123,7 +124,7 @@ class OurChatEvent {
   }
 
   @override
-  int get hashCode => eventId!.toInt();
+  int get hashCode => eventId.hashCode;
 }
 
 class UserMsg extends OurChatEvent {
@@ -644,10 +645,7 @@ class OurChatEventSystem extends _$OurChatEventSystem {
     var pDB = inst.privateDB;
 
     final connection = stub.fetchMsgs(
-      FetchMsgsRequest(
-        time: thisAccount.getLatestMsgTime().timestamp,
-        historyLimit: Int64(200), // Only sync 200 recent messages, then go live
-      ),
+      FetchMsgsRequest(time: thisAccount.getLatestMsgTime().timestamp),
     );
     _connection = connection;
     logger.i("start to listen event");
@@ -656,7 +654,7 @@ class OurChatEventSystem extends _$OurChatEventSystem {
         if (!identical(_connection, connection)) return;
         var row =
             await (pDB.select(pDB.record)..where(
-                  (u) => u.eventId.equals(BigInt.from(event.msgId.toInt())),
+                  (u) => u.eventId.equals(BigInt.parse(event.msgId.toString())),
                 ))
                 .getSingleOrNull();
         if (!identical(_connection, connection)) return;
@@ -999,7 +997,9 @@ class OurChatEventSystem extends _$OurChatEventSystem {
         await (pDB.select(pDB.record)
               ..where(
                 (u) =>
-                    u.sessionId.equals(BigInt.from(targetSessionId.toInt())) &
+                    u.sessionId.equals(
+                      BigInt.parse(targetSessionId.toString()),
+                    ) &
                     u.eventType.equals(msgEvent),
               )
               ..orderBy([
@@ -1070,7 +1070,7 @@ class OurChatEventSystem extends _$OurChatEventSystem {
         // Check if already in local DB
         var existing =
             await (pDB.select(pDB.record)..where(
-                  (u) => u.eventId.equals(BigInt.from(event.msgId.toInt())),
+                  (u) => u.eventId.equals(BigInt.parse(event.msgId.toString())),
                 ))
                 .getSingleOrNull();
         if (existing != null) continue;

@@ -11,13 +11,45 @@ import 'package:ourchat/core/config.dart';
 /// `SavedAccount` carries only non-secret identity metadata (ocid, email,
 /// avatar key), never the password.
 void main() {
+  test('malformed stored settings fall back to defaults', () {
+    expect(
+      OurChatConfig.restore('{broken').servers,
+      OurChatConfig.defaults.servers,
+    );
+    expect(OurChatConfig.restore('[]').savedAccounts, isEmpty);
+  });
+
+  test('account IDs serialize losslessly and still read legacy numbers', () {
+    const id = '9007199254740993';
+    final config = OurChatConfig.fromJson({
+      'activeAccountId': id,
+      'savedAccounts': [
+        {
+          'serverId': 'a',
+          'accountId': id,
+          'lastLoginAt': '2026-01-01T00:00:00Z',
+        },
+        {
+          'serverId': 'b',
+          'accountId': 42,
+          'lastLoginAt': '2026-01-01T00:00:00Z',
+        },
+      ],
+    });
+
+    expect(config.activeAccountId, id);
+    expect(config.savedAccounts.first.accountId, id);
+    expect(config.savedAccounts.last.accountId, '42');
+    expect(config.toJson()['activeAccountId'], id);
+  });
+
   group('OurChatConfig serialization', () {
     test('savedAccounts round trip', () {
       final original = OurChatConfig(
         savedAccounts: [
           SavedAccount(
             serverId: 'srv-a',
-            accountId: 42,
+            accountId: '42',
             ocid: 'oc_alice',
             email: 'alice@example.com',
             avatarKey: 'k1',
@@ -26,7 +58,7 @@ void main() {
           SavedAccount(
             serverId: 'srv-b',
             accountId:
-                42, // same numeric id, different server — must not collide
+                '42', // same numeric id, different server — must not collide
             lastLoginAt: DateTime.utc(2024, 6, 7),
           ),
         ],
@@ -36,22 +68,22 @@ void main() {
       );
       expect(restored.savedAccounts.length, 2);
       expect(restored.savedAccounts[0].serverId, 'srv-a');
-      expect(restored.savedAccounts[0].accountId, 42);
+      expect(restored.savedAccounts[0].accountId, '42');
       expect(restored.savedAccounts[0].email, 'alice@example.com');
       expect(restored.savedAccounts[1].serverId, 'srv-b');
-      expect(restored.savedAccounts[1].accountId, 42);
+      expect(restored.savedAccounts[1].accountId, '42');
     });
 
     test('active account pointer round trip', () {
       final original = OurChatConfig(
         activeServerId: 'srv-a',
-        activeAccountId: 7,
+        activeAccountId: '7',
       );
       final restored = OurChatConfig.fromJson(
         jsonDecode(jsonEncode(original.toJson())) as Map<String, dynamic>,
       );
       expect(restored.activeServerId, 'srv-a');
-      expect(restored.activeAccountId, 7);
+      expect(restored.activeAccountId, '7');
     });
 
     test('no password field is ever present in the serialized blob', () {
@@ -59,7 +91,7 @@ void main() {
         savedAccounts: [
           SavedAccount(
             serverId: 'srv',
-            accountId: 1,
+            accountId: '1',
             lastLoginAt: DateTime.utc(2024),
           ),
         ],
@@ -112,14 +144,14 @@ void main() {
       notifier.upsertSavedAccount(
         SavedAccount(
           serverId: 's1',
-          accountId: 1,
+          accountId: '1',
           lastLoginAt: DateTime.utc(2024),
         ),
       );
       notifier.upsertSavedAccount(
         SavedAccount(
           serverId: 's1',
-          accountId: 1,
+          accountId: '1',
           email: 'updated@example.com',
           lastLoginAt: DateTime.utc(2025),
         ),

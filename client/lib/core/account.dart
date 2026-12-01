@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'dart:convert';
 import 'package:drift/drift.dart' hide JsonKey;
 import 'package:grpc/grpc.dart';
@@ -72,10 +73,12 @@ class OurChatAccount extends _$OurChatAccount {
   db.OurChatDatabase? _privateDB;
   // Client-only fields, used only when isMe is true
   OurChatTime _latestMsgTime = OurChatTime.fromTimestamp(Timestamp());
-  bool _isFetching = false;
+  Future<bool>? _pendingFetch;
 
   void _initStub() {
-    final inst = instanceForServer(ref.container, _serverId);
+    final inst =
+        ref.read(instancesProvider)[AccountKey(_serverId, id)] ??
+        instanceForServer(ref.container, _serverId);
     if (inst != null) {
       _stub = OurChatServiceClient(
         inst.server.channel,
@@ -111,48 +114,64 @@ class OurChatAccount extends _$OurChatAccount {
 
   OurChatTime getLatestMsgTime() => _latestMsgTime;
 
-  Future<bool> getAccountInfo({bool ignoreCache = false}) async {
-    final id = state.id; // Current account id
-    final activeKey = ref.read(activeAccountProvider);
-    logger.d("get account info for id: ${id.toString()}");
+  Future<bool> getAccountInfo({bool ignoreCache = false}) {
+    return _pendingFetch ??= _loadAccount(ignoreCache).whenComplete(() {
+      _pendingFetch = null;
+    });
+  }
 
-    // Prevent duplicate requests
-    if (_isFetching) {
-      while (_isFetching) {
-        await Future.delayed(Duration(milliseconds: 10));
-      }
-      return true;
+  Future<bool> _loadAccount(bool ignoreCache) async {
+    try {
+      return await _fetchAccountInfo(
+        state.id,
+        ref.read(activeAccountProvider),
+        ignoreCache,
+      );
+    } catch (error, stackTrace) {
+      logger.w(
+        'Could not load account data',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      return false;
     }
-    _isFetching = true;
+  }
 
+  Future<bool> _fetchAccountInfo(
+    Int64 id,
+    AccountKey? activeKey,
+    bool ignoreCache,
+  ) async {
     // Check cache freshness
     if (!ignoreCache &&
         DateTime.now().difference(state.lastCheckTime).inMinutes < 5) {
-      _isFetching = false;
       logger.d("use account info cache");
       return true;
     }
 
     List<QueryValues> requestValues = [];
     db.OurChatDatabase pdb = _privateDB!;
-    bool isMe = state.isMe;
-    if (activeKey != null &&
-        activeKey.serverId == _serverId &&
-        activeKey.accountId == id) {
-      isMe = true;
-      state = (state.copyWith(isMe: true));
-    }
+    final isMe =
+        ref.read(instancesProvider).containsKey(AccountKey(_serverId, id)) ||
+        activeKey == AccountKey(_serverId, id);
+    if (state.isMe != isMe) state = state.copyWith(isMe: isMe);
     bool publicDataNeedUpdate = false, privateDataNeedUpdate = false;
     var publicData =
         await (publicDB.select(publicDB.publicAccount)..where(
               (u) =>
                   u.serverId.equals(_serverId) &
-                  u.id.equals(BigInt.from(id.toInt())),
+                  u.id.equals(BigInt.parse(id.toString())),
             ))
             .getSingleOrNull();
-    var privateData = await (pdb.select(
-      pdb.account,
-    )..where((u) => u.id.equals(BigInt.from((id.toInt()))))).getSingleOrNull();
+    var privateData =
+        await (pdb.select(pdb.account)
+              ..where((u) => u.id.equals(BigInt.parse(id.toString()))))
+            .getSingleOrNull();
+    if (isMe &&
+        privateData != null &&
+        privateData.latestMsgTime.isAfter(_latestMsgTime.datetime)) {
+      _latestMsgTime = OurChatTime.fromDatetime(privateData.latestMsgTime);
+    }
     if (publicData == null) {
       publicDataNeedUpdate = true;
     } else {
@@ -172,7 +191,6 @@ class OurChatAccount extends _$OurChatAccount {
           publicDataNeedUpdate = true;
         }
       } catch (e) {
-        _isFetching = false;
         return false;
       }
     }
@@ -186,7 +204,11 @@ class OurChatAccount extends _$OurChatAccount {
         publicUpdateTime: OurChatTime.fromDatetime(publicData.publicUpdateTime),
       ));
     }
-    if (privateData == null) {
+    if (privateData == null ||
+        (kIsWeb &&
+            [privateData.friendsJson, privateData.sessionsJson].any(
+              (value) => (jsonDecode(value) as List).any((id) => id is! String),
+            ))) {
       if (isMe) {
         privateDataNeedUpdate = true;
       }
@@ -207,7 +229,6 @@ class OurChatAccount extends _$OurChatAccount {
           privateDataNeedUpdate = true;
         }
       } catch (e) {
-        _isFetching = false;
         return false;
       }
     }
@@ -289,12 +310,10 @@ class OurChatAccount extends _$OurChatAccount {
           state = (state.copyWith(displayName: res.displayName));
         }
       } catch (e) {
-        _isFetching = false;
         return false;
       }
     }
     state = (state.copyWith(lastCheckTime: DateTime.now()));
-    _isFetching = false;
     logger.d("save account info to cache");
     return true;
   }
@@ -315,7 +334,8 @@ class OurChatAccount extends _$OurChatAccount {
       // Update data
       (publicDB.update(publicDB.publicAccount)..where(
             (u) =>
-                u.serverId.equals(sid) & u.id.equals(BigInt.from(id.toInt())),
+                u.serverId.equals(sid) &
+                u.id.equals(BigInt.parse(id.toString())),
           ))
           .write(
             db.PublicAccountCompanion(
@@ -334,7 +354,7 @@ class OurChatAccount extends _$OurChatAccount {
           .insert(
             db.PublicAccountData(
               serverId: sid,
-              id: BigInt.from(id.toInt()),
+              id: BigInt.parse(id.toString()),
               avatarKey: res.avatarKey,
               username: res.userName,
               publicUpdateTime: OurChatTime.fromTimestamp(
@@ -357,19 +377,13 @@ class OurChatAccount extends _$OurChatAccount {
       registerTime: OurChatTime.fromTimestamp(res.registerTime),
     ));
     final id = state.id;
-    var intFriendsId = [];
-    var intSessionsId = [];
-    for (int i = 0; i < res.friends.length; i++) {
-      intFriendsId.add(res.friends[i].toInt());
-    }
-    for (int i = 0; i < res.sessions.length; i++) {
-      intSessionsId.add(res.sessions[i].toInt());
-    }
+    final intFriendsId = res.friends.map((id) => id.toString()).toList();
+    final intSessionsId = res.sessions.map((id) => id.toString()).toList();
     var localDb = _privateDB!;
     if (isDataExist) {
-      (localDb.update(
+      await (localDb.update(
         localDb.account,
-      )..where((u) => u.id.equals(BigInt.from(id.toInt())))).write(
+      )..where((u) => u.id.equals(BigInt.parse(id.toString())))).write(
         db.AccountCompanion(
           email: Value(res.email),
           registerTime: Value(
@@ -380,15 +394,14 @@ class OurChatAccount extends _$OurChatAccount {
           ),
           friendsJson: Value(jsonEncode(intFriendsId)),
           sessionsJson: Value(jsonEncode(intSessionsId)),
-          latestMsgTime: Value(_latestMsgTime.datetime),
         ),
       );
     } else {
-      localDb
+      await localDb
           .into(localDb.account)
           .insert(
             db.AccountData(
-              id: BigInt.from(id.toInt()),
+              id: BigInt.parse(id.toString()),
               email: res.email,
               registerTime: OurChatTime.fromTimestamp(
                 res.registerTime,
@@ -405,7 +418,7 @@ class OurChatAccount extends _$OurChatAccount {
   Future<void> updateLatestMsgTime(OurChatTime time) async {
     if (!time.datetime.isAfter(_latestMsgTime.datetime)) return;
     final pdb = _privateDB!;
-    final id = BigInt.from(state.id.toInt());
+    final id = BigInt.parse(state.id.toString());
     await (pdb.update(pdb.account)..where(
           (u) =>
               u.id.equals(id) &

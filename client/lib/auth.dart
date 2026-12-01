@@ -28,7 +28,7 @@ Future<void> _handleAuthSuccess({
 }) async {
   final authState = ref.read(authProvider);
   final serverId = authState.serverId!;
-  final accountIdInt = accountId.toInt();
+  final accountIdString = accountId.toString();
 
   // Persist the freshly generated E2EE private key for this account.
   await ref.read(authProvider.notifier).persistPrivateKey(accountId);
@@ -58,7 +58,7 @@ Future<void> _handleAuthSuccess({
       .upsertSavedAccount(
         SavedAccount(
           serverId: serverId,
-          accountId: accountIdInt,
+          accountId: accountIdString,
           ocid: ocidToSave,
           email: email,
           avatarKey: null,
@@ -66,7 +66,7 @@ Future<void> _handleAuthSuccess({
           autoLogin: savePassword,
         ),
       );
-  ref.read(configProvider.notifier).setActiveAccount(serverId, accountIdInt);
+  ref.read(configProvider.notifier).setActiveAccount(serverId, accountIdString);
 
   await ref
       .read(ourChatAccountProvider(serverId, accountId).notifier)

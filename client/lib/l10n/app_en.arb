@@ -555,7 +555,7 @@
     "@accountId": {
         "placeholders": {
             "id": {
-                "type": "int"
+                "type": "String"
             }
         }
     },

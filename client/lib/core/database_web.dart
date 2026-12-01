@@ -2,11 +2,22 @@ import 'package:drift/drift.dart';
 import 'package:drift/wasm.dart';
 import 'package:fixnum/fixnum.dart';
 import 'package:flutter/foundation.dart';
-import 'package:sqlite3/wasm.dart' show InMemoryFileSystem, WasmSqlite3;
+import 'package:web/web.dart' as web;
 
 part 'database_web.g.dart';
 
-const bool _useWorker = true; // Set to false to test without worker
+DatabaseConnection _openWebDatabase(String name) {
+  final baseUri = Uri.parse(web.document.baseURI);
+  return DatabaseConnection.delayed(
+    WasmDatabase.open(
+      databaseName: name,
+      sqlite3Uri: baseUri.resolve('sqlite3.wasm'),
+      driftWorkerUri: baseUri.resolve(
+        kReleaseMode ? 'drift_worker.min.js' : 'drift_worker.js',
+      ),
+    ).then((result) => DatabaseConnection(result.resolvedExecutor)),
+  );
+}
 
 // ── Public (cross-account) schema ─────────────────────────────────────────
 // Scoped by `serverId` so the same numeric id on different servers does not
@@ -42,7 +53,7 @@ class PublicAccount extends Table {
 @DriftDatabase(tables: [PublicSession, PublicAccount])
 class PublicOurChatDatabase extends _$PublicOurChatDatabase {
   PublicOurChatDatabase([QueryExecutor? executor])
-    : super(executor ?? _openPublicConnection());
+    : super(executor ?? _openWebDatabase('publicOurChatDatabase'));
 
   @override
   int get schemaVersion => 2;
@@ -57,36 +68,6 @@ class PublicOurChatDatabase extends _$PublicOurChatDatabase {
       await m.createAll();
     },
   );
-
-  static QueryExecutor _openPublicConnection() {
-    if (!_useWorker) {
-      return DatabaseConnection.delayed(
-        Future<DatabaseConnection>(() async {
-          final sqlite3 = await WasmSqlite3.loadFromUrl(
-            Uri.parse('/sqlite3.wasm'),
-          );
-          sqlite3.registerVirtualFileSystem(
-            InMemoryFileSystem(),
-            makeDefault: true,
-          );
-          return DatabaseConnection(WasmDatabase.inMemory(sqlite3));
-        }),
-      );
-    }
-
-    return DatabaseConnection.delayed(
-      Future<DatabaseConnection>(() async {
-        final result = await WasmDatabase.open(
-          databaseName: 'publicOurChatDatabase',
-          sqlite3Uri: Uri.parse('/sqlite3.wasm'),
-          driftWorkerUri: Uri.parse(
-            kReleaseMode ? '/drift_worker.min.js' : '/drift_worker.js',
-          ),
-        );
-        return DatabaseConnection(result.resolvedExecutor);
-      }),
-    );
-  }
 }
 
 // ── Private (per account-on-a-server) schema ──────────────────────────────
@@ -128,38 +109,8 @@ class Record extends Table {
 @DriftDatabase(tables: [Account, Session, Record])
 class OurChatDatabase extends _$OurChatDatabase {
   OurChatDatabase(String serverId, Int64 id, [QueryExecutor? executor])
-    : super(executor ?? _openConnection(serverId, id));
+    : super(executor ?? _openWebDatabase('OurChatDB_${serverId}_$id'));
 
   @override
   int get schemaVersion => 1;
-
-  static QueryExecutor _openConnection(String serverId, Int64 id) {
-    if (!_useWorker) {
-      return DatabaseConnection.delayed(
-        Future<DatabaseConnection>(() async {
-          final sqlite3 = await WasmSqlite3.loadFromUrl(
-            Uri.parse('/sqlite3.wasm'),
-          );
-          sqlite3.registerVirtualFileSystem(
-            InMemoryFileSystem(),
-            makeDefault: true,
-          );
-          return DatabaseConnection(WasmDatabase.inMemory(sqlite3));
-        }),
-      );
-    }
-
-    return DatabaseConnection.delayed(
-      Future<DatabaseConnection>(() async {
-        final result = await WasmDatabase.open(
-          databaseName: 'OurChatDB_${serverId}_${id.toString()}',
-          sqlite3Uri: Uri.parse('/sqlite3.wasm'),
-          driftWorkerUri: Uri.parse(
-            kReleaseMode ? '/drift_worker.min.js' : '/drift_worker.js',
-          ),
-        );
-        return DatabaseConnection(result.resolvedExecutor);
-      }),
-    );
-  }
 }

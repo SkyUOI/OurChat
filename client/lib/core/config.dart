@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:ourchat/core/const.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -43,18 +44,20 @@ abstract class ServerConfig with _$ServerConfig {
       _$ServerConfigFromJson(json);
 }
 
+String _accountIdFromJson(Object value) => value.toString();
+String? _optionalAccountIdFromJson(Object? value) => value?.toString();
+
 /// A persisted login identity: "this account on this server". Multiple
 /// [SavedAccount]s may share the same [serverId] (several accounts on one
 /// server) and the same [accountId] may appear under different servers
 /// (numeric ids are only unique per server).
 ///
-/// [accountId] is stored as a plain `int` for JSON-friendliness; convert to
-/// `Int64` at the boundary where it meets gRPC.
+/// IDs use decimal strings so browsers retain every bit of a server ID.
 @freezed
 abstract class SavedAccount with _$SavedAccount {
   factory SavedAccount({
     required String serverId,
-    required int accountId,
+    @JsonKey(fromJson: _accountIdFromJson) required String accountId,
     String? ocid,
     String? email,
     String? avatarKey,
@@ -91,7 +94,7 @@ abstract class OurChatConfig with _$OurChatConfig {
     @Default([]) List<ServerConfig> servers,
     @Default([]) List<SavedAccount> savedAccounts,
     String? activeServerId,
-    int? activeAccountId,
+    @JsonKey(fromJson: _optionalAccountIdFromJson) String? activeAccountId,
     @Default(UiDisplayMode.accountSwitcher) UiDisplayMode displayMode,
     @Default(true) bool notificationShowMessageContent,
     @Default(CloseBehavior.minimizeToTray) CloseBehavior closeBehavior,
@@ -113,9 +116,27 @@ abstract class OurChatConfig with _$OurChatConfig {
     );
   }
 
-  void saveConfig() {
-    if (prefsWithCache == null) return;
-    prefsWithCache!.setString('config', jsonEncode(toJson()));
+  static OurChatConfig restore(String? encoded) {
+    if (encoded != null) {
+      try {
+        return OurChatConfig.fromJson(
+          jsonDecode(encoded) as Map<String, dynamic>,
+        );
+      } catch (error) {
+        debugPrint('Could not restore saved settings (${error.runtimeType})');
+      }
+    }
+    return defaults;
+  }
+
+  Future<void> saveConfig() async {
+    final prefs = prefsWithCache;
+    if (prefs == null) return;
+    try {
+      await prefs.setString('config', jsonEncode(toJson()));
+    } catch (error) {
+      debugPrint('Could not save settings (${error.runtimeType})');
+    }
   }
 }
 
@@ -136,9 +157,7 @@ class ConfigNotifier extends _$ConfigNotifier {
     if (state.prefsWithCache != null) {
       storageConfig = state.prefsWithCache!.getString('config');
     }
-    final loaded = storageConfig != null
-        ? OurChatConfig.fromJson(jsonDecode(storageConfig))
-        : OurChatConfig.defaults;
+    final loaded = OurChatConfig.restore(storageConfig);
     state = state.copyWith(
       servers: loaded.servers,
       savedAccounts: loaded.savedAccounts,
@@ -259,7 +278,7 @@ class ConfigNotifier extends _$ConfigNotifier {
     state.saveConfig();
   }
 
-  void removeSavedAccount(String serverId, int accountId) {
+  void removeSavedAccount(String serverId, String accountId) {
     state = state.copyWith(
       savedAccounts: state.savedAccounts
           .where((a) => !(a.serverId == serverId && a.accountId == accountId))
@@ -269,7 +288,7 @@ class ConfigNotifier extends _$ConfigNotifier {
   }
 
   /// Record which account is currently active. Pass `null` for both to clear.
-  void setActiveAccount(String? serverId, int? accountId) {
+  void setActiveAccount(String? serverId, String? accountId) {
     state = state.copyWith(
       activeServerId: serverId,
       activeAccountId: accountId,

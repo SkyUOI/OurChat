@@ -38,8 +38,7 @@ class EncryptedPayload {
 /// room keys, persisted under its own SecretStore namespace.
 @Riverpod(keepAlive: true)
 class E2eeStore extends _$E2eeStore {
-  /// sessionId (Int64.toInt()) -> room key bytes
-  final Map<int, Uint8List> _keys = {};
+  final Map<Int64, Uint8List> _keys = {};
 
   /// This store's server id (family argument).
   String get _serverId => serverId;
@@ -51,36 +50,36 @@ class E2eeStore extends _$E2eeStore {
   Uint8List? _privateKey;
 
   @override
-  Map<int, Uint8List> build(String serverId, Int64 accountId) => _keys;
+  Map<Int64, Uint8List> build(String serverId, Int64 accountId) => _keys;
 
   /// Whether we hold a room key for [sessionId] (i.e. messages to/from it are
   /// end-to-end encrypted for us).
-  bool hasKey(Int64 sessionId) => _keys.containsKey(sessionId.toInt());
+  bool hasKey(Int64 sessionId) => _keys.containsKey(sessionId);
 
   /// The room key for [sessionId], or null.
-  Uint8List? keyFor(Int64 sessionId) => _keys[sessionId.toInt()];
+  Uint8List? keyFor(Int64 sessionId) => _keys[sessionId];
 
   /// Store a freshly received/generated room key, persisting it securely.
   Future<void> storeKey(Int64 sessionId, Uint8List key) async {
-    _keys[sessionId.toInt()] = key;
+    _keys[sessionId] = key;
     await SecretStore.saveRoomKey(_serverId, sessionId, key);
     logger.i('E2EE: stored room key for session $sessionId');
   }
 
   /// Drop a session's room key (e.g. when the session is dee2eeized).
   Future<void> removeKey(Int64 sessionId) async {
-    _keys.remove(sessionId.toInt());
+    _keys.remove(sessionId);
     await SecretStore.deleteRoomKey(_serverId, sessionId);
   }
 
   /// Load any persisted room keys on demand for a session.
   Future<Uint8List?> loadKey(Int64 sessionId) async {
-    if (_keys.containsKey(sessionId.toInt())) {
-      return _keys[sessionId.toInt()];
+    if (_keys.containsKey(sessionId)) {
+      return _keys[sessionId];
     }
     final k = await SecretStore.readRoomKey(_serverId, sessionId);
     if (k != null) {
-      _keys[sessionId.toInt()] = k;
+      _keys[sessionId] = k;
     }
     return k;
   }
@@ -90,7 +89,7 @@ class E2eeStore extends _$E2eeStore {
   /// Returns the base64 ciphertext string to place in the `markdown_text`
   /// wire field, with `is_encrypted = true`. Throws if no room key is held.
   String encryptMessage(Int64 sessionId, EncryptedPayload payload) {
-    final key = _keys[sessionId.toInt()];
+    final key = _keys[sessionId];
     if (key == null) {
       throw StateError('no room key for session $sessionId');
     }
@@ -103,7 +102,7 @@ class E2eeStore extends _$E2eeStore {
   /// Returns the original payload, or null on any failure (wrong/missing key,
   /// tampered ciphertext).
   Future<EncryptedPayload?> decryptMessage(Int64 sessionId, String b64) async {
-    var key = _keys[sessionId.toInt()];
+    var key = _keys[sessionId];
     key ??= await loadKey(sessionId);
     if (key == null) {
       logger.w('E2EE: cannot decrypt, no room key for session $sessionId');

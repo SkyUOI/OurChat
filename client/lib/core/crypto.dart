@@ -4,7 +4,7 @@ import 'package:pointycastle/asn1.dart';
 import 'package:pointycastle/export.dart';
 
 import 'crypto_keygen_io.dart'
-    if (dart.library.html) 'crypto_keygen_web.dart'
+    if (dart.library.js_interop) 'crypto_keygen_web.dart'
     as async_keygen;
 
 /// Symmetric room-key length (AES-256).

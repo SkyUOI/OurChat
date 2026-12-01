@@ -487,7 +487,10 @@ class User extends ConsumerWidget {
                         itemBuilder: (context, i) {
                           final acc = accounts[i];
                           final online = instances.containsKey(
-                            AccountKey(acc.serverId, Int64(acc.accountId)),
+                            AccountKey(
+                              acc.serverId,
+                              Int64.parseInt(acc.accountId),
+                            ),
                           );
                           return ListTile(
                             dense: true,

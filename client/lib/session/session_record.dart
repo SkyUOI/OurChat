@@ -194,7 +194,8 @@ class _MessageWidgetState extends ConsumerState<MessageWidget> {
     try {
       final row =
           await (db.select(db.record)..where(
-                (u) => u.eventId.equals(BigInt.from(msg.quoteMsgId!.toInt())),
+                (u) =>
+                    u.eventId.equals(BigInt.parse(msg.quoteMsgId!.toString())),
               ))
               .getSingleOrNull();
       if (row == null || !mounted) return;

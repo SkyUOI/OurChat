@@ -8,10 +8,10 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 // (same conditional import pattern as window_manager / tray_manager in
 // main.dart).
 import 'package:ourchat/core/notification.dart'
-    if (dart.library.html) 'package:ourchat/core/notification_web.dart';
+    if (dart.library.js_interop) 'package:ourchat/core/notification_web.dart';
 
 export 'package:ourchat/core/notification.dart'
-    if (dart.library.html) 'package:ourchat/core/notification_web.dart';
+    if (dart.library.js_interop) 'package:ourchat/core/notification_web.dart';
 
 part 'notification_service.g.dart';
 

@@ -78,7 +78,7 @@ class SecretStore {
   // ── E2EE RSA private keys (per account on a server) ──
 
   static String _privKeyKey(String serverId, Int64 accountId) =>
-      '${_prefix}privkey:$serverId:${accountId.toInt()}';
+      '${_prefix}privkey:$serverId:$accountId';
 
   static Future<void> savePrivateKey(
     String serverId,
@@ -112,7 +112,7 @@ class SecretStore {
   // ── E2EE room keys (per session on a server) ──
 
   static String _roomKeyKey(String serverId, Int64 sessionId) =>
-      '${_prefix}roomkey:$serverId:${sessionId.toInt()}';
+      '${_prefix}roomkey:$serverId:$sessionId';
 
   static Future<void> saveRoomKey(
     String serverId,
