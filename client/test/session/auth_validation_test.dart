@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ourchat/auth.dart';
 import 'package:ourchat/main.dart';
+import 'package:ourchat/server_setting.dart';
 
 import 'test_harness.dart';
 
@@ -10,6 +11,35 @@ import 'test_harness.dart';
 final Color kAuthSnackBarColor = Colors.black87;
 
 void main() {
+  testWidgets('returning from server selection restores the login draft', (
+    tester,
+  ) async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      buildTestApp(container: container, child: const Auth()),
+    );
+
+    const email = 'draft@test.local';
+    await tester.enterText(find.byType(TextFormField).first, email);
+    await tester.tap(find.text(l10n.selectServer));
+    await tester.pumpAndSettle();
+    expect(find.byType(ServerSetting), findsOneWidget);
+
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.byType(ServerSetting), findsNothing);
+    expect(find.byType(Auth), findsOneWidget);
+    expect(find.text(email), findsOneWidget);
+
+    await tester.tap(find.text(l10n.selectServer));
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(Auth), findsOneWidget);
+    expect(find.text(email), findsOneWidget);
+  });
+
   testWidgets('login with empty fields is blocked without a snackbar', (
     tester,
   ) async {

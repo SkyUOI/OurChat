@@ -10,7 +10,9 @@ import 'package:ourchat/core/server.dart';
 /// Server management page: lists all saved servers, lets the user add / edit /
 /// delete them, and connects to one to reach the login/register screen.
 class ServerSetting extends ConsumerStatefulWidget {
-  const ServerSetting({super.key});
+  const ServerSetting({super.key, this.returnToAuth = false});
+
+  final bool returnToAuth;
 
   @override
   ConsumerState<ServerSetting> createState() => _ServerSettingState();
@@ -24,14 +26,19 @@ class _ServerSettingState extends ConsumerState<ServerSetting> {
       _connectingId = true;
     });
     final isTLS = sc.isTLS ?? await OurChatServer.tlsEnabled(sc.host, sc.port);
+    if (!mounted || ModalRoute.of(context)?.isActive != true) return;
     final server = OurChatServer(sc.host, sc.port, isTLS);
-    ref.read(ourChatServerProvider.notifier).update(server);
     final res = await server.getServerInfo();
-    if (!mounted) return;
+    if (!mounted || ModalRoute.of(context)?.isActive != true) {
+      await server.channel.shutdown();
+      return;
+    }
     setState(() {
       _connectingId = false;
     });
-    if (res == unavailableStatusCode || res == unknownStatusCode) {
+    if (res != okStatusCode) {
+      await server.channel.shutdown();
+      if (!mounted || ModalRoute.of(context)?.isActive != true) return;
       showResultMessage(
         unavailableStatusCode,
         null,
@@ -39,6 +46,7 @@ class _ServerSettingState extends ConsumerState<ServerSetting> {
       );
       return;
     }
+    ref.read(ourChatServerProvider.notifier).update(server);
     // Persist the freshly-probed server info (uniqueIdentifier + isTLS).
     ref
         .read(configProvider.notifier)
@@ -51,6 +59,10 @@ class _ServerSettingState extends ConsumerState<ServerSetting> {
             isTLS: isTLS,
           ),
         );
+    if (widget.returnToAuth) {
+      Navigator.pop(context);
+      return;
+    }
     Navigator.pushReplacement(
       context,
       MaterialPageRoute(builder: (_) => Auth()),
@@ -178,25 +190,31 @@ class _ServerSettingState extends ConsumerState<ServerSetting> {
                               children: [
                                 IconButton(
                                   icon: const Icon(Icons.edit),
-                                  onPressed: () => _addOrEditServer(sc),
+                                  onPressed: _connectingId
+                                      ? null
+                                      : () => _addOrEditServer(sc),
                                 ),
                                 IconButton(
                                   icon: const Icon(Icons.delete_outline),
-                                  onPressed: () {
-                                    if (sc.uniqueIdentifier != null) {
-                                      ref
-                                          .read(configProvider.notifier)
-                                          .removeServer(sc.uniqueIdentifier!);
-                                    } else {
-                                      ref
-                                          .read(configProvider.notifier)
-                                          .setServers(
-                                            config.servers
-                                                .where((s) => s != sc)
-                                                .toList(),
-                                          );
-                                    }
-                                  },
+                                  onPressed: _connectingId
+                                      ? null
+                                      : () {
+                                          if (sc.uniqueIdentifier != null) {
+                                            ref
+                                                .read(configProvider.notifier)
+                                                .removeServer(
+                                                  sc.uniqueIdentifier!,
+                                                );
+                                          } else {
+                                            ref
+                                                .read(configProvider.notifier)
+                                                .setServers(
+                                                  config.servers
+                                                      .where((s) => s != sc)
+                                                      .toList(),
+                                                );
+                                          }
+                                        },
                                 ),
                               ],
                             ),
@@ -210,7 +228,7 @@ class _ServerSettingState extends ConsumerState<ServerSetting> {
               child: ElevatedButton.icon(
                 style: AppStyles.defaultButtonStyle,
                 icon: const Icon(Icons.add),
-                onPressed: () => _addOrEditServer(),
+                onPressed: _connectingId ? null : () => _addOrEditServer(),
                 label: Text(l10n.add),
               ),
             ),

@@ -122,10 +122,11 @@ class Auth extends ConsumerWidget {
                       icon: const Icon(Icons.swap_horiz, size: 18),
                       label: Text(l10n.selectServer),
                       onPressed: () {
-                        Navigator.pushReplacement(
+                        Navigator.push(
                           context,
                           MaterialPageRoute(
-                            builder: (context) => ServerSetting(),
+                            builder: (_) =>
+                                const ServerSetting(returnToAuth: true),
                           ),
                         );
                       },
@@ -139,8 +140,11 @@ class Auth extends ConsumerWidget {
                   Tab(text: l10n.register),
                 ],
               ),
-              const Expanded(
-                child: TabBarView(children: [Login(), Register()]),
+              Expanded(
+                child: TabBarView(
+                  key: ObjectKey(server),
+                  children: const [Login(), Register()],
+                ),
               ),
             ],
           ),
