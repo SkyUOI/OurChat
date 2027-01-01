@@ -45,7 +45,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
                SCCACHE_OSS_ENDPOINT="$SCCACHE_OSS_ENDPOINT" \
                SCCACHE_OSS_NO_CREDENTIALS=1; \
     fi && \
-    if [ -n "$CARGO_BUILD_JOBS" ]; then export CARGO_BUILD_JOBS; fi && \
+    if [ -z "${CARGO_BUILD_JOBS:-}" ]; then unset CARGO_BUILD_JOBS; fi && \
     cargo chef cook --release --recipe-path recipe.json
 
 # Now layer the real source on top and build the binary. Deps are already
@@ -64,7 +64,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
                SCCACHE_OSS_ENDPOINT="$SCCACHE_OSS_ENDPOINT" \
                SCCACHE_OSS_NO_CREDENTIALS=1; \
     fi && \
-    if [ -n "$CARGO_BUILD_JOBS" ]; then export CARGO_BUILD_JOBS; fi && \
+    if [ -z "${CARGO_BUILD_JOBS:-}" ]; then unset CARGO_BUILD_JOBS; fi && \
     cargo build --release --bin server --features=official && \
     cp /app/target/release/server /tmp/server
 
