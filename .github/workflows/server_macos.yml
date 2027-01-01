@@ -53,5 +53,21 @@ jobs:
           export SCCACHE_OSS_NO_CREDENTIALS=1
           # export RUSTC_WRAPPER=/usr/local/bin/sccache
           
-          export OURCHAT_CONFIG_FILE=$(pwd)/config/ourchat.local.toml
+          # config/*.local.toml are gitignored machine-local files; create CI overrides.
+          cat > config/ci_database.toml <<'EOF'
+          inherit = "../docker/config/database.toml"
+          host = "localhost"
+          port = 55432
+          EOF
+          cat > config/ci_redis.toml <<'EOF'
+          inherit = "../docker/config/redis.toml"
+          host = "localhost"
+          port = 56379
+          EOF
+          cat > config/ci_ourchat.toml <<'EOF'
+          inherit = "./ourchat.toml"
+          db_cfg = "ci_database.toml"
+          redis_cfg = "ci_redis.toml"
+          EOF
+          export OURCHAT_CONFIG_FILE=$(pwd)/config/ci_ourchat.toml
           cargo test

@@ -40,7 +40,24 @@ jobs:
       - name: Test
         run: |
           # Anonymous OSS sccache currently returns 403 AccessDenied; run without it.
-          export OURCHAT_CONFIG_FILE=$(pwd)/config/ourchat.local.toml
+          # Generate CI-only config overrides for compose.devenv.yml's non-default ports
+          # (config/*.local.toml are gitignored machine-local files).
+          cat > config/ci_database.toml <<'EOF'
+          inherit = "../docker/config/database.toml"
+          host = "localhost"
+          port = 55432
+          EOF
+          cat > config/ci_redis.toml <<'EOF'
+          inherit = "../docker/config/redis.toml"
+          host = "localhost"
+          port = 56379
+          EOF
+          cat > config/ci_ourchat.toml <<'EOF'
+          inherit = "./ourchat.toml"
+          db_cfg = "ci_database.toml"
+          redis_cfg = "ci_redis.toml"
+          EOF
+          export OURCHAT_CONFIG_FILE=$(pwd)/config/ci_ourchat.toml
           cargo llvm-cov --lcov --output-path lcov.info
 
       - name: Display Coverage
