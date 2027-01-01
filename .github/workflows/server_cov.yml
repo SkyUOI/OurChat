@@ -40,7 +40,7 @@ jobs:
       - name: Test
         run: |
           # Anonymous OSS sccache currently returns 403 AccessDenied; run without it.
-          export OURCHAT_CONFIG_FILE=$(pwd)/config/ourchat.toml
+          export OURCHAT_CONFIG_FILE=$(pwd)/config/ourchat.local.toml
           cargo llvm-cov --lcov --output-path lcov.info
 
       - name: Display Coverage

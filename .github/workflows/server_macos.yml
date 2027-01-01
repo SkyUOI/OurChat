@@ -53,5 +53,5 @@ jobs:
           export SCCACHE_OSS_NO_CREDENTIALS=1
           # export RUSTC_WRAPPER=/usr/local/bin/sccache
           
-          export OURCHAT_CONFIG_FILE=$(pwd)/config/ourchat.toml
+          export OURCHAT_CONFIG_FILE=$(pwd)/config/ourchat.local.toml
           cargo test
