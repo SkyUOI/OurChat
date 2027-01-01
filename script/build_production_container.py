@@ -2,6 +2,7 @@
 
 from basic import msg_system
 import argparse
+import os
 
 parser = argparse.ArgumentParser(
     description="Build production container images for OurChat."
@@ -62,19 +63,30 @@ if enable_sccache:
         f"--build-arg SCCACHE_ENABLED=true "
     )
 
+# Always pull fresh upstream base images (rustlang/rust:nightly-*) so nightly
+# Rust toolchain updates are picked up instead of stale local layers.
+pull_arg = "--pull "
+
 if not skip_base:
     # build alpine base image
     msg_system(
-        f"docker buildx build -f docker/Dockerfile.alpine-base {args_pass} -t skyuoi/ourchat:alpine-base ."
+        f"docker buildx build {pull_arg}-f docker/Dockerfile.alpine-base {args_pass} -t skyuoi/ourchat:alpine-base ."
     )
     # build debian base image
     msg_system(
-        f"docker buildx build -f docker/Dockerfile.debian-base {args_pass} -t skyuoi/ourchat:debian-base ."
+        f"docker buildx build {pull_arg}-f docker/Dockerfile.debian-base {args_pass} -t skyuoi/ourchat:debian-base ."
     )
 
+main_args_pass = args_pass
+jobs = os.environ.get("CARGO_BUILD_JOBS")
+if jobs:
+    main_args_pass += f"--build-arg CARGO_BUILD_JOBS={jobs} "
+
 # build alpine image
-msg_system(f"docker buildx build -f docker/Dockerfile {args_pass} {args_tags_alpine} .")
+msg_system(
+    f"docker buildx build {pull_arg}-f docker/Dockerfile {main_args_pass} {args_tags_alpine} ."
+)
 # build debian image
 msg_system(
-    f"docker buildx build -f docker/Dockerfile.debian {args_pass} {args_tags_debian} ."
+    f"docker buildx build {pull_arg}-f docker/Dockerfile.debian {main_args_pass} {args_tags_debian} ."
 )

@@ -37,7 +37,7 @@ jobs:
         run: |
           git config --global url."https://${PAT}@github.com/".insteadOf "https://github.com/"
           git config --global url."https://${PAT}@github.com/".insteadOf "git@github.com:"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -88,7 +88,7 @@ jobs:
         run: |
           git config --global url."https://${PAT}@github.com/".insteadOf "https://github.com/"
           git config --global url."https://${PAT}@github.com/".insteadOf "git@github.com:"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:

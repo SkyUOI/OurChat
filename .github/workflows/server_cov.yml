@@ -29,7 +29,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: cargo-bins/cargo-binstall@main
       - name: Install llvm-cov
         run: cargo binstall cargo-llvm-cov --no-confirm --force
@@ -51,7 +51,7 @@ jobs:
           cargo llvm-cov --lcov --output-path lcov.info
 
       - name: Display Coverage
-        uses: codecov/codecov-action@v5
+        uses: codecov/codecov-action@v7
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: lcov.info

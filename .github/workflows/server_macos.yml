@@ -32,7 +32,7 @@ jobs:
     runs-on: macos-15-intel
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Setup Docker on macOS
         uses: douglascamata/setup-docker-macos-action@main
       - name: Install Protoc

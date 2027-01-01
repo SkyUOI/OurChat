@@ -379,10 +379,13 @@ impl HttpServer {
         )?
         .flatten()
         .collect();
-        Ok(ServerConfig::builder()
-            // .with_client_cert_verifier(client_auth)
-            .with_no_client_auth()
-            .with_single_cert(cert_chain, key_der)?)
+        Ok(ServerConfig::builder_with_provider(Arc::new(
+            rustls::crypto::aws_lc_rs::default_provider(),
+        ))
+        // .with_client_cert_verifier(client_auth)
+        .with_safe_default_protocol_versions()?
+        .with_no_client_auth()
+        .with_single_cert(cert_chain, key_der)?)
     }
 
     async fn listen_rabbitmq(
